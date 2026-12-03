@@ -69,7 +69,16 @@ class TestSentryIntegration:
             assert "traces_sample_rate" not in call_kwargs
             # release should always be present
             assert "release" in call_kwargs
-            assert "send_default_pii" in call_kwargs
+            data_collection = call_kwargs["data_collection"]
+            assert data_collection["user_info"] is False
+            assert data_collection["http_bodies"] == []
+            assert data_collection["http_headers"]["request"] == {
+                "mode": "allowlist",
+                "terms": ["content-type"],
+            }
+            assert data_collection["cookies"] == {"mode": "off"}
+            assert data_collection["url_query_params"] == {"mode": "off"}
+            assert data_collection["stack_frame_variables"] is False
             mock_set_tag.assert_called_once_with("app_mode", "webcam")
 
     def test_sentry_captures_auth_token_redaction(self):
@@ -246,6 +255,7 @@ class TestSentryIntegration:
         mock_init.assert_called_once()
         assert mock_logging.return_value in mock_init.call_args.kwargs["integrations"]
         mock_logging.assert_called_once_with(
-            level=logging.WARNING,
+            level=None,
             event_level=logging.ERROR,
+            breadcrumb_level=logging.WARNING,
         )
