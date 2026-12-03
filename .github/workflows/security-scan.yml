@@ -41,16 +41,22 @@ jobs:
           set -euo pipefail
           docker run --rm --entrypoint dpkg-query motion-in-ocean:scan \
             -W -f='${Package}\t${Version}\n' | sort > docker-package-inventory.txt
-          libpcre2_version=$(awk '$1 == "libpcre2-8-0" { print $2 }' \
-            docker-package-inventory.txt)
-          echo "libpcre2-8-0=${libpcre2_version}"
-          test -n "${libpcre2_version}"
-          dpkg --compare-versions "${libpcre2_version}" ge "10.42-1+deb12u1"
-          perl_base_version=$(awk '$1 == "perl-base" { print $2 }' \
-            docker-package-inventory.txt)
-          echo "perl-base=${perl_base_version}"
-          test -n "${perl_base_version}"
-          dpkg --compare-versions "${perl_base_version}" ge "5.36.0-7+deb12u4"
+          check_debian_version() {
+            local package="$1" minimum="$2" version
+            version=$(awk -v package="$package" '$1 == package { print $2 }' \
+              docker-package-inventory.txt)
+            echo "${package}=${version}"
+            test -n "${version}"
+            dpkg --compare-versions "${version}" ge "${minimum}"
+          }
+          check_debian_version libpam-modules "1.5.2-6+deb12u3"
+          check_debian_version libpam-modules-bin "1.5.2-6+deb12u3"
+          check_debian_version libpam-runtime "1.5.2-6+deb12u3"
+          check_debian_version libpam0g "1.5.2-6+deb12u3"
+          check_debian_version libpcre2-8-0 "10.42-1+deb12u1"
+          check_debian_version libzstd1 "1.5.4+dfsg2-5+deb12u1"
+          check_debian_version perl-base "5.36.0-7+deb12u4"
+          check_debian_version zlib1g "1:1.2.13.dfsg-1+deb12u1"
 
       - name: Verify Python runtime dependency inventory
         run: |
