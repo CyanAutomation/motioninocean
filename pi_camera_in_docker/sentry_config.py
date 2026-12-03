@@ -192,15 +192,14 @@ def init_sentry(sentry_dsn: Optional[str], app_mode: str) -> None:
     sentry_sdk.init(  # type: ignore[call-arg]
         dsn=sentry_dsn,
         integrations=[
-            FlaskIntegration(
-                transaction_style="endpoint",
-            ),
+            FlaskIntegration(),
             # Explicitly configure logging bridge so WARNING+ lines produce
             # breadcrumbs and ERROR+ lines produce Sentry events.  Without
             # this the SDK passive default could silently change on upgrade.
             LoggingIntegration(
-                level=logging.WARNING,
+                level=None,  # Do not forward standalone Sentry Logs.
                 event_level=logging.ERROR,
+                breadcrumb_level=logging.WARNING,
             ),
         ],
         # Per-route sampler: never traces stream routes (/stream, /stream.mjpg, /webcam)
@@ -215,8 +214,21 @@ def init_sentry(sentry_dsn: Optional[str], app_mode: str) -> None:
         before_send=_redact_auth_data,  # type: ignore[arg-type]
         # Breadcrumb filter to skip noisy endpoints
         before_breadcrumb=_breadcrumb_filter,
-        # Don't send default PII (browser, IPs, email, etc.)
-        send_default_pii=False,
+        # SDK 3 defaults collect more data than send_default_pii=False did.
+        # Retain request context without transmitting auth inputs or local variables.
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "http_headers": {"request": {"mode": "allowlist", "terms": ["content-type"]}},
+            "cookies": {"mode": "off"},
+            "url_query_params": {"mode": "off"},
+            "graphql": {"document": False, "variables": False},
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+            "database_query_data": False,
+            "queues": False,
+            "stack_frame_variables": False,
+        },
         # Environment detection from app_mode
         environment="production" if app_mode == "management" else "edge",
     )
