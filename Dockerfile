@@ -142,11 +142,17 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         gnupg \
         gpgv \
         gosu \
+        libpam-modules \
+        libpam-modules-bin \
+        libpam-runtime \
+        libpam0g \
         libpcre2-8-0 \
+        libzstd1 \
         perl-base \
         python3 \
         python3-venv \
-        python3-numpy && \
+        python3-numpy \
+        zlib1g && \
     rm -rf /var/lib/apt/lists/*
 
 
