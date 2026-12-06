@@ -28,3 +28,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      pip-dev-routine:
+        applies-to: version-updates
+        patterns:
+          - "bandit"
+          - "mypy"
+          - "pre-commit"
+          - "pytest"
+          - "pyyaml"
+          - "ruff"
+          - "types-flask"
+        update-types: [minor, patch]
