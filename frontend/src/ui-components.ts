@@ -2,7 +2,7 @@
 
 export interface FilterableCollectionRow {
   dataset: { search?: string; status?: string };
-  hidden: boolean;
+  hidden: boolean | string;
   textContent: string | null;
 }
 
