@@ -1,2 +1,2 @@
 # Optional error reporting; install with Docker build arg INSTALL_SENTRY_SDK=true.
-sentry-sdk==3.0.2
+sentry-sdk==3.1.0
