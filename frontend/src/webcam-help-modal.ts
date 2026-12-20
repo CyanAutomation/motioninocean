@@ -27,6 +27,7 @@ export async function showWebcamHelpModal(
     title: "Help",
     htmlContent: "<p>Loading help documentation…</p>",
   });
+  if (session === null) return;
 
   try {
     const helpPayload = await dependencies.fetchReadme();

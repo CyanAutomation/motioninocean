@@ -121,3 +121,23 @@ test("showWebcamHelpModal reports fetch failures", async () => {
   assert.equal(updated.length, 1);
   assert.equal(calls[1].htmlContent, "<p>network down</p>");
 });
+
+test("showWebcamHelpModal stops when the utility modal cannot open", async () => {
+  let fetchCalls = 0;
+  let updateCalls = 0;
+  const { dependencies } = createDependencies({
+    openModal: () => null,
+    fetchReadme: async () => {
+      fetchCalls += 1;
+      throw new Error("network down");
+    },
+    updateModal: () => {
+      updateCalls += 1;
+    },
+  });
+
+  await showWebcamHelpModal(dependencies);
+
+  assert.equal(fetchCalls, 0);
+  assert.equal(updateCalls, 0);
+});

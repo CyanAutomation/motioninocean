@@ -497,9 +497,10 @@ function renderUtilityModalContent({ title, htmlContent }: UtilityModalPayload):
   if (!state.elements.utilityModalTitle || !state.elements.utilityModalContent) return;
   state.elements.utilityModalTitle.textContent = title;
   state.elements.utilityModalContent.textContent = "";
-  // Use DOMParser for safe HTML rendering
+  // Sanitize at the rendering boundary, even when a caller already sanitized this content.
+  const safeHtml = sanitizeUtilityHtml(htmlContent);
   const parser = new DOMParser();
-  const doc = parser.parseFromString(htmlContent, "text/html");
+  const doc = parser.parseFromString(safeHtml, "text/html");
   const fragment = document.createDocumentFragment();
   Array.from(doc.body.childNodes).forEach((node) => {
     fragment.appendChild(node.cloneNode(true));

@@ -4,6 +4,8 @@ export async function showWebcamHelpModal(dependencies) {
         title: "Help",
         htmlContent: "<p>Loading help documentation…</p>",
     });
+    if (session === null)
+        return;
     try {
         const helpPayload = await dependencies.fetchReadme();
         const readmeContent = typeof helpPayload.content === "string" ? helpPayload.content.trim() : "";
