@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ui-primitives.css') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/tabs-config.css') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/settings.css') }}" />
   </head>
@@ -1446,16 +1447,13 @@
       {% endif %}
     </nav>
 
-    <div
+    <dialog
       id="utility-modal"
-      class="utility-modal changelog-modal hidden"
-      role="dialog"
-      aria-modal="true"
+      class="utility-modal ui-dialog ui-dialog--utility changelog-modal"
       aria-labelledby="utility-modal-title"
       aria-describedby="utility-modal-content"
-      hidden
     >
-      <div class="utility-modal__panel changelog-modal__panel" role="document">
+      <div class="utility-modal__panel changelog-modal__panel">
         <div class="utility-modal__header changelog-modal__header">
           <h2 id="utility-modal-title" class="utility-modal__title">Utility</h2>
           <button
@@ -1473,7 +1471,7 @@
           tabindex="-1"
         ></div>
       </div>
-    </div>
+    </dialog>
 
     <!-- Frontend modules -->
     <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>

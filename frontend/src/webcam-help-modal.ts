@@ -11,7 +11,8 @@ export interface HelpModalPayload {
 
 export interface WebcamHelpModalDependencies {
   fetchReadme: () => Promise<HelpContentPayload>;
-  openModal: (payload: HelpModalPayload) => void;
+  openModal: (payload: HelpModalPayload) => number | null;
+  updateModal: (payload: HelpModalPayload, session: number | null) => void;
   renderMarkdown: (markdown: string) => string;
   sanitizeHtml: (html: string) => string;
   escapeHtml: (value: unknown) => string;
@@ -22,10 +23,11 @@ export interface WebcamHelpModalDependencies {
 export async function showWebcamHelpModal(
   dependencies: WebcamHelpModalDependencies,
 ): Promise<void> {
-  dependencies.openModal({
+  const session = dependencies.openModal({
     title: "Help",
     htmlContent: "<p>Loading help documentation…</p>",
   });
+  if (session === null) return;
 
   try {
     const helpPayload = await dependencies.fetchReadme();
@@ -47,30 +49,36 @@ export async function showWebcamHelpModal(
         safeHelpHtml = `<pre>${dependencies.escapeHtml(readmeContent)}</pre>`;
       }
 
-      dependencies.openModal({ title: "Help", htmlContent: safeHelpHtml });
+      dependencies.updateModal({ title: "Help", htmlContent: safeHelpHtml }, session);
       return;
     }
 
     if (documentationUrl) {
-      dependencies.openModal({
-        title: "Help",
-        htmlContent: [
-          `<p>${dependencies.escapeHtml(helpMessage)}</p>`,
-          `<p><a href="${dependencies.escapeHtml(documentationUrl)}" target="_blank" rel="noopener noreferrer">Open documentation</a></p>`,
-        ].join(""),
-      });
+      dependencies.updateModal(
+        {
+          title: "Help",
+          htmlContent: [
+            `<p>${dependencies.escapeHtml(helpMessage)}</p>`,
+            `<p><a href="${dependencies.escapeHtml(documentationUrl)}" target="_blank" rel="noopener noreferrer">Open documentation</a></p>`,
+          ].join(""),
+        },
+        session,
+      );
       return;
     }
 
-    dependencies.openModal({
-      title: "Help",
-      htmlContent: `<p>${dependencies.escapeHtml(helpMessage)}</p>`,
-    });
+    dependencies.updateModal(
+      { title: "Help", htmlContent: `<p>${dependencies.escapeHtml(helpMessage)}</p>` },
+      session,
+    );
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    dependencies.openModal({
-      title: "Help",
-      htmlContent: `<p>${dependencies.escapeHtml(errorMessage || "Unable to load help documentation.")}</p>`,
-    });
+    dependencies.updateModal(
+      {
+        title: "Help",
+        htmlContent: `<p>${dependencies.escapeHtml(errorMessage || "Unable to load help documentation.")}</p>`,
+      },
+      session,
+    );
   }
 }

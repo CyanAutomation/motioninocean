@@ -22,6 +22,7 @@ import { getSnackbarController } from "./snackbar.js";
 import { fetchJsonWithTimeout } from "./fetch-json.js";
 import { handleStatsUpdateFailure } from "./stats-update-error.js";
 import { escapeHtml } from "./html.js";
+import { createModalDialogController } from "./ui-components.js";
 import { createWebcamThemeController } from "./webcam-theme.js";
 import { renderChangelogHtml } from "./webcam-changelog.js";
 import { createStreamReconnectController, imageHasLoadedFrame, } from "./stream-reconnect.js";
@@ -53,8 +54,6 @@ const state = {
         current: "--",
         max: "--",
     },
-    previouslyFocusedElement: null,
-    utilityModalOpen: false,
     changelogCache: null,
     streamReconnectController: null,
     elements: {
@@ -111,6 +110,8 @@ const state = {
     },
 };
 let metricsEventSource = null;
+let utilityModalController = null;
+let utilityModalSession = 0;
 const themeController = createWebcamThemeController({
     getRoot: () => document.documentElement,
     getStorage: () => globalThis.localStorage,
@@ -234,6 +235,7 @@ function cacheElements() {
         getElementById("utility-modal-close-btn");
     state.elements.utilityModalTitle = getElementById("utility-modal-title");
     state.elements.utilityModalContent = getElementById("utility-modal-content");
+    utilityModalController = createModalDialogController(state.elements.utilityModal, state.elements.utilityModalCloseBtn);
     // Config panel elements
     state.elements.configLoading = getElementById("config-loading");
     state.elements.configErrorAlert = getElementById("config-error-alert");
@@ -297,15 +299,6 @@ function attachHandlers() {
         });
     });
     bindOptionalEventListeners(["fullscreenchange", "webkitfullscreenchange", "mozfullscreenchange", "MSFullscreenChange"].map((type) => ({ target: document, type, listener: onFullscreenChange })));
-    document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && state.utilityModalOpen) {
-            closeUtilityModal();
-            return;
-        }
-        if (event.key === "Tab" && state.utilityModalOpen) {
-            trapUtilityModalTabCycle(event);
-        }
-    });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             stopStatsUpdate();
@@ -327,24 +320,40 @@ function attachHandlers() {
 /**
  * Open the shared utility modal with dynamic title and content.
  *
- * @param {{title: string, htmlContent: string}} options - Modal display options.
- * @param {string} options.title - Dialog heading text.
- * @param {string} options.htmlContent - HTML content to render in the modal body.
- * @returns {void}
+ * @param payload - Heading and sanitized HTML content to display.
+ * @returns {number | null} Async content session, or null when the dialog is unavailable.
  */
-function openUtilityModal({ title, htmlContent }) {
-    if (!state.elements.utilityModal ||
+function openUtilityModal(payload) {
+    if (!utilityModalController ||
+        !state.elements.utilityModal ||
         !state.elements.utilityModalTitle ||
         !state.elements.utilityModalContent) {
+        return null;
+    }
+    const session = ++utilityModalSession;
+    renderUtilityModalContent(payload);
+    utilityModalController.open();
+    return session;
+}
+/** Update an open utility dialog only when the async result belongs to its current session. */
+function updateUtilityModal(payload, session) {
+    if (session === null ||
+        session !== utilityModalSession ||
+        !utilityModalController?.isOpen()) {
         return;
     }
-    state.previouslyFocusedElement =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    renderUtilityModalContent(payload);
+}
+/** Replace the visible title and safely parsed content inside the utility dialog. */
+function renderUtilityModalContent({ title, htmlContent }) {
+    if (!state.elements.utilityModalTitle || !state.elements.utilityModalContent)
+        return;
     state.elements.utilityModalTitle.textContent = title;
     state.elements.utilityModalContent.textContent = "";
-    // Use DOMParser for safe HTML rendering
+    // Sanitize at the rendering boundary, even when a caller already sanitized this content.
+    const safeHtml = sanitizeUtilityHtml(htmlContent);
     const parser = new DOMParser();
-    const doc = parser.parseFromString(htmlContent, "text/html");
+    const doc = parser.parseFromString(safeHtml, "text/html");
     const fragment = document.createDocumentFragment();
     Array.from(doc.body.childNodes).forEach((node) => {
         fragment.appendChild(node.cloneNode(true));
@@ -354,12 +363,6 @@ function openUtilityModal({ title, htmlContent }) {
     }
     else {
         state.elements.utilityModalContent.appendChild(document.createTextNode(htmlContent));
-    }
-    state.elements.utilityModal.classList.remove("hidden");
-    state.elements.utilityModal.hidden = false;
-    state.utilityModalOpen = true;
-    if (state.elements.utilityModalCloseBtn) {
-        state.elements.utilityModalCloseBtn.focus();
     }
 }
 /**
@@ -378,44 +381,8 @@ function fetchReadmeContent() {
  * @returns {void}
  */
 function closeUtilityModal() {
-    if (!state.elements.utilityModal) {
-        return;
-    }
-    state.elements.utilityModal.classList.add("hidden");
-    state.elements.utilityModal.hidden = true;
-    state.utilityModalOpen = false;
-    if (state.previouslyFocusedElement &&
-        typeof state.previouslyFocusedElement.focus === "function") {
-        state.previouslyFocusedElement.focus();
-    }
-    state.previouslyFocusedElement = null;
-}
-/**
- * Keep keyboard tab navigation within the open utility modal.
- *
- * @param {KeyboardEvent} event - Keydown event for Tab navigation.
- * @returns {void}
- */
-function trapUtilityModalTabCycle(event) {
-    if (!state.elements.utilityModal) {
-        return;
-    }
-    const focusableElements = state.elements.utilityModal.querySelectorAll('a[href], area[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
-    if (focusableElements.length === 0) {
-        return;
-    }
-    const firstElement = focusableElements[0];
-    const lastElement = focusableElements[focusableElements.length - 1];
-    const activeElement = document.activeElement;
-    if (event.shiftKey && activeElement === firstElement) {
-        event.preventDefault();
-        lastElement.focus();
-        return;
-    }
-    if (!event.shiftKey && activeElement === lastElement) {
-        event.preventDefault();
-        firstElement.focus();
-    }
+    utilityModalSession += 1;
+    utilityModalController?.close();
 }
 /**
  * Load changelog entries from API with in-memory caching.
@@ -521,6 +488,9 @@ function sanitizeUtilityHtml(html) {
             return fragment;
         }
         const sanitizedElement = outputDocument.createElement(tagName);
+        if (tagName === "pre" || tagName === "table") {
+            sanitizedElement.setAttribute("tabindex", "0");
+        }
         if (tagName === "article" && sourceElement.classList.contains("utility-modal__markdown")) {
             sanitizedElement.setAttribute("class", "utility-modal__markdown");
         }
@@ -603,22 +573,22 @@ function isExternalNavigationLink(href) {
  * @async
  */
 async function openChangelogModal() {
-    openUtilityModal({
+    const session = openUtilityModal({
         title: "Changelog",
         htmlContent: "<p>Loading changelog…</p>",
     });
     try {
         const payload = await fetchChangelogData();
-        openUtilityModal({
+        updateUtilityModal({
             title: "Changelog",
             htmlContent: renderChangelogHtml(payload, isDebugModeEnabled()),
-        });
+        }, session);
     }
     catch (error) {
-        openUtilityModal({
+        updateUtilityModal({
             title: "Changelog",
             htmlContent: `<p>Unable to load changelog: ${escapeHtml(error instanceof Error ? error.message : String(error))}</p>`,
-        });
+        }, session);
     }
 }
 /**
@@ -631,6 +601,7 @@ async function openHelpModal() {
     await showWebcamHelpModal({
         fetchReadme: fetchReadmeContent,
         openModal: openUtilityModal,
+        updateModal: updateUtilityModal,
         renderMarkdown: renderMarkdownContent,
         sanitizeHtml: sanitizeUtilityHtml,
         escapeHtml,

@@ -8,10 +8,19 @@ import {
 
 function createDependencies(overrides: Partial<WebcamHelpModalDependencies> = {}) {
   const calls: HelpModalPayload[] = [];
+  const opened: HelpModalPayload[] = [];
+  const updated: HelpModalPayload[] = [];
+  let nextSession = 1;
   const dependencies: WebcamHelpModalDependencies = {
     fetchReadme: async () => ({ content: "# Help" }),
     openModal: (payload) => {
       calls.push(payload);
+      opened.push(payload);
+      return nextSession++;
+    },
+    updateModal: (payload) => {
+      calls.push(payload);
+      updated.push(payload);
     },
     renderMarkdown: (content) => `<article>${content}</article>`,
     sanitizeHtml: (html) => html,
@@ -21,13 +30,15 @@ function createDependencies(overrides: Partial<WebcamHelpModalDependencies> = {}
   };
   return {
     calls,
+    opened,
+    updated,
     dependencies,
   };
 }
 
 test("showWebcamHelpModal renders sanitized README content", async () => {
   let sanitizedInput = "";
-  const { dependencies, calls } = createDependencies({
+  const { dependencies, calls, opened, updated } = createDependencies({
     fetchReadme: async () => ({ content: "# Help\nDetails" }),
     renderMarkdown: () => '<article><a onclick="evil()">safe</a></article>',
     sanitizeHtml: (html) => {
@@ -39,6 +50,8 @@ test("showWebcamHelpModal renders sanitized README content", async () => {
   await showWebcamHelpModal(dependencies);
 
   assert.equal(calls.length, 2);
+  assert.equal(opened.length, 1);
+  assert.equal(updated.length, 1);
   assert.match(calls[0].htmlContent, /Loading help documentation/);
   assert.equal(sanitizedInput, '<article><a onclick="evil()">safe</a></article>');
   assert.equal(calls[1].htmlContent, "<article><a>safe</a></article>");
@@ -95,7 +108,7 @@ test("showWebcamHelpModal falls back when sanitization fails", async () => {
 });
 
 test("showWebcamHelpModal reports fetch failures", async () => {
-  const { dependencies, calls } = createDependencies({
+  const { dependencies, calls, opened, updated } = createDependencies({
     fetchReadme: async () => {
       throw new Error("network down");
     },
@@ -104,5 +117,27 @@ test("showWebcamHelpModal reports fetch failures", async () => {
   await showWebcamHelpModal(dependencies);
 
   assert.equal(calls.length, 2);
+  assert.equal(opened.length, 1);
+  assert.equal(updated.length, 1);
   assert.equal(calls[1].htmlContent, "<p>network down</p>");
+});
+
+test("showWebcamHelpModal stops when the utility modal cannot open", async () => {
+  let fetchCalls = 0;
+  let updateCalls = 0;
+  const { dependencies } = createDependencies({
+    openModal: () => null,
+    fetchReadme: async () => {
+      fetchCalls += 1;
+      throw new Error("network down");
+    },
+    updateModal: () => {
+      updateCalls += 1;
+    },
+  });
+
+  await showWebcamHelpModal(dependencies);
+
+  assert.equal(fetchCalls, 0);
+  assert.equal(updateCalls, 0);
 });
