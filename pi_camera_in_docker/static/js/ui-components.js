@@ -78,6 +78,94 @@ export function filterCollectionRows(rows, query, status) {
     return visibleCount;
 }
 /**
+ * Create reusable lifecycle behavior for a native modal dialog.
+ *
+ * Native dialogs provide modal background isolation. This controller also keeps Tab and
+ * Shift+Tab cycling inside dialog controls, handles Escape, and returns focus to the opener.
+ *
+ * @param dialog - Native dialog to control, or null when the component is unavailable.
+ * @param initialFocus - Optional control to focus when the dialog opens.
+ * @param fallbackFocus - Optional focus target used if the original opener is removed.
+ * @returns Dialog lifecycle methods that safely handle missing or already-open dialogs.
+ */
+export function createModalDialogController(dialog, initialFocus = null, fallbackFocus = null) {
+    let opener = null;
+    let focusReturnPending = false;
+    const restoreFocus = () => {
+        if (!focusReturnPending)
+            return;
+        focusReturnPending = false;
+        const previousOpener = opener;
+        opener = null;
+        const focusTarget = previousOpener?.isConnected ? previousOpener : fallbackFocus;
+        if (focusTarget?.isConnected)
+            focusTarget.focus();
+    };
+    const handleCancel = (event) => {
+        if (!dialog?.open)
+            return;
+        event.preventDefault();
+        controller.close();
+    };
+    const handleTabKeydown = (event) => {
+        const keyboardEvent = event;
+        if (!dialog?.open || keyboardEvent.key !== "Tab")
+            return;
+        const focusableElements = dialog.querySelectorAll('a[href], area[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+        const firstElement = focusableElements[0];
+        const lastElement = focusableElements[focusableElements.length - 1];
+        if (!firstElement || !lastElement) {
+            keyboardEvent.preventDefault();
+            if (initialFocus?.isConnected)
+                initialFocus.focus();
+            return;
+        }
+        const activeElement = dialog.ownerDocument.activeElement;
+        if (keyboardEvent.shiftKey && activeElement === firstElement) {
+            keyboardEvent.preventDefault();
+            lastElement.focus();
+        }
+        else if (!keyboardEvent.shiftKey && activeElement === lastElement) {
+            keyboardEvent.preventDefault();
+            firstElement.focus();
+        }
+    };
+    const handleClose = () => restoreFocus();
+    dialog?.addEventListener("cancel", handleCancel);
+    dialog?.addEventListener("keydown", handleTabKeydown);
+    dialog?.addEventListener("close", handleClose);
+    const controller = {
+        open() {
+            if (!dialog || dialog.open)
+                return false;
+            const activeElement = dialog.ownerDocument.activeElement;
+            opener = activeElement && typeof activeElement.focus === "function" ? activeElement : null;
+            focusReturnPending = true;
+            try {
+                dialog.showModal();
+            }
+            catch {
+                opener = null;
+                focusReturnPending = false;
+                return false;
+            }
+            if (initialFocus?.isConnected)
+                initialFocus.focus();
+            return true;
+        },
+        close() {
+            if (!dialog?.open)
+                return;
+            dialog.close();
+            restoreFocus();
+        },
+        isOpen() {
+            return dialog?.open ?? false;
+        },
+    };
+    return controller;
+}
+/**
  * Show a reusable native confirmation dialog and resolve true only on confirmation.
  *
  * Escape and Cancel resolve false. If the invoking control is removed while the

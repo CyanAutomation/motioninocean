@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   confirmInDialog,
+  createModalDialogController,
   createSettingsConfirmationChangeItem,
   createSettingsOverrideSummaryItem,
   filterCollectionRows,
@@ -61,6 +62,40 @@ class FakeConfirmationDialog extends EventTarget {
     this.open = false;
     this.returnValue = returnValue;
     this.dispatchEvent(new Event("close"));
+  }
+}
+
+class FakeModalDialog extends EventTarget {
+  open = false;
+  showModalCalls = 0;
+  tabStops: FakeFocusTarget[] = [];
+  readonly ownerDocument = { activeElement: null as FakeFocusTarget | null };
+
+  showModal(): void {
+    this.showModalCalls += 1;
+    this.open = true;
+  }
+
+  close(): void {
+    if (!this.open) return;
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  }
+
+  querySelectorAll(_selector: string): FakeFocusTarget[] {
+    return this.tabStops;
+  }
+}
+
+class FakeFocusTarget {
+  isConnected = true;
+  focusCalls = 0;
+
+  constructor(private readonly document: FakeModalDialog["ownerDocument"]) {}
+
+  focus(): void {
+    this.focusCalls += 1;
+    this.document.activeElement = this;
   }
 }
 
@@ -136,6 +171,79 @@ test("confirmation dialog updates reusable copy and resolves only an explicit co
   });
   dialog.close("confirm");
   assert.equal(await confirmed, true);
+});
+
+test("modal dialog opens once, closes on Escape, and restores the original opener", () => {
+  const dialog = new FakeModalDialog();
+  const opener = new FakeFocusTarget(dialog.ownerDocument);
+  const closeButton = new FakeFocusTarget(dialog.ownerDocument);
+  dialog.ownerDocument.activeElement = opener;
+
+  const controller = createModalDialogController(
+    dialog as unknown as HTMLDialogElement,
+    closeButton as unknown as HTMLElement,
+  );
+
+  assert.equal(controller.open(), true);
+  assert.equal(dialog.open, true);
+  assert.equal(dialog.ownerDocument.activeElement, closeButton);
+
+  dialog.ownerDocument.activeElement = closeButton;
+  assert.equal(controller.open(), false);
+  assert.equal(dialog.showModalCalls, 1);
+
+  const escape = new Event("cancel", { cancelable: true });
+  assert.equal(dialog.dispatchEvent(escape), false);
+  assert.equal(dialog.open, false);
+  assert.equal(dialog.ownerDocument.activeElement, opener);
+  assert.equal(opener.focusCalls, 1);
+});
+
+test("modal dialog uses the fallback when the original opener is disconnected", () => {
+  const dialog = new FakeModalDialog();
+  const opener = new FakeFocusTarget(dialog.ownerDocument);
+  const fallback = new FakeFocusTarget(dialog.ownerDocument);
+  dialog.ownerDocument.activeElement = opener;
+  const controller = createModalDialogController(
+    dialog as unknown as HTMLDialogElement,
+    null,
+    fallback as unknown as HTMLElement,
+  );
+
+  assert.equal(controller.open(), true);
+  opener.isConnected = false;
+  controller.close();
+
+  assert.equal(dialog.open, false);
+  assert.equal(fallback.focusCalls, 1);
+  assert.equal(dialog.ownerDocument.activeElement, fallback);
+});
+
+test("modal dialog wraps forward and reverse keyboard traversal at its boundaries", () => {
+  const dialog = new FakeModalDialog();
+  const opener = new FakeFocusTarget(dialog.ownerDocument);
+  const closeButton = new FakeFocusTarget(dialog.ownerDocument);
+  const firstLink = new FakeFocusTarget(dialog.ownerDocument);
+  const lastLink = new FakeFocusTarget(dialog.ownerDocument);
+  dialog.tabStops = [closeButton, firstLink, lastLink];
+  dialog.ownerDocument.activeElement = opener;
+  const controller = createModalDialogController(
+    dialog as unknown as HTMLDialogElement,
+    closeButton as unknown as HTMLElement,
+  );
+  controller.open();
+
+  dialog.ownerDocument.activeElement = lastLink;
+  const forwardTab = new Event("keydown", { cancelable: true });
+  Object.defineProperties(forwardTab, { key: { value: "Tab" }, shiftKey: { value: false } });
+  assert.equal(dialog.dispatchEvent(forwardTab), false);
+  assert.equal(dialog.ownerDocument.activeElement, closeButton);
+
+  dialog.ownerDocument.activeElement = closeButton;
+  const reverseTab = new Event("keydown", { cancelable: true });
+  Object.defineProperties(reverseTab, { key: { value: "Tab" }, shiftKey: { value: true } });
+  assert.equal(dialog.dispatchEvent(reverseTab), false);
+  assert.equal(dialog.ownerDocument.activeElement, lastLink);
 });
 
 test("confirmation dialog fails closed when unavailable or already open", async () => {

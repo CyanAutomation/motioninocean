@@ -22,6 +22,7 @@ The primitives use the existing semantic theme variables. They also provide visi
 - `filterCollectionRows(rows, query, status)` filters table rows using `data-search` and `data-status`, updates each row's `hidden` state, and returns the visible count.
 - `resolveThemePreference(storedPreference, prefersDark)` chooses an explicit saved theme or falls back to the operating system preference.
 - `setFeedbackMessage(element, message, tone)` updates accessible feedback copy and its semantic visual tone.
+- `createModalDialogController(dialog, initialFocus, fallbackFocus)` manages a native modal's open, Escape-close, Tab cycle, and focus-return lifecycle.
 - `confirmInDialog(dialog, options)` fills and opens the shared native confirmation dialog. It resolves `true` only when the user confirms; Cancel and Escape resolve `false`.
 
 Use these primitives for new screens before adding page-specific equivalents. Keep actions, API calls, form rules, and data models in the feature module.

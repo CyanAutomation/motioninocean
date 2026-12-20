@@ -168,6 +168,109 @@ export interface ConfirmationDialogOptions {
   fallbackFocus?: HTMLElement | null;
 }
 
+export interface ModalDialogController {
+  /** Open the native dialog and move focus to its preferred initial control. */
+  open(): boolean;
+  /** Close the dialog and return focus to its opener when it remains available. */
+  close(): void;
+  /** Report whether the native dialog is currently open. */
+  isOpen(): boolean;
+}
+
+/**
+ * Create reusable lifecycle behavior for a native modal dialog.
+ *
+ * Native dialogs provide modal background isolation. This controller also keeps Tab and
+ * Shift+Tab cycling inside dialog controls, handles Escape, and returns focus to the opener.
+ *
+ * @param dialog - Native dialog to control, or null when the component is unavailable.
+ * @param initialFocus - Optional control to focus when the dialog opens.
+ * @param fallbackFocus - Optional focus target used if the original opener is removed.
+ * @returns Dialog lifecycle methods that safely handle missing or already-open dialogs.
+ */
+export function createModalDialogController(
+  dialog: HTMLDialogElement | null,
+  initialFocus: HTMLElement | null = null,
+  fallbackFocus: HTMLElement | null = null,
+): ModalDialogController {
+  let opener: HTMLElement | null = null;
+  let focusReturnPending = false;
+
+  const restoreFocus = (): void => {
+    if (!focusReturnPending) return;
+    focusReturnPending = false;
+    const previousOpener = opener;
+    opener = null;
+    const focusTarget = previousOpener?.isConnected ? previousOpener : fallbackFocus;
+    if (focusTarget?.isConnected) focusTarget.focus();
+  };
+
+  const handleCancel = (event: Event): void => {
+    if (!dialog?.open) return;
+    event.preventDefault();
+    controller.close();
+  };
+  const handleTabKeydown = (event: Event): void => {
+    const keyboardEvent = event as KeyboardEvent;
+    if (!dialog?.open || keyboardEvent.key !== "Tab") return;
+
+    const focusableElements = dialog.querySelectorAll<HTMLElement>(
+      'a[href], area[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    const firstElement = focusableElements[0];
+    const lastElement = focusableElements[focusableElements.length - 1];
+    if (!firstElement || !lastElement) {
+      keyboardEvent.preventDefault();
+      if (initialFocus?.isConnected) initialFocus.focus();
+      return;
+    }
+
+    const activeElement = dialog.ownerDocument.activeElement;
+    if (keyboardEvent.shiftKey && activeElement === firstElement) {
+      keyboardEvent.preventDefault();
+      lastElement.focus();
+    } else if (!keyboardEvent.shiftKey && activeElement === lastElement) {
+      keyboardEvent.preventDefault();
+      firstElement.focus();
+    }
+  };
+  const handleClose = (): void => restoreFocus();
+
+  dialog?.addEventListener("cancel", handleCancel);
+  dialog?.addEventListener("keydown", handleTabKeydown);
+  dialog?.addEventListener("close", handleClose);
+
+  const controller: ModalDialogController = {
+    open(): boolean {
+      if (!dialog || dialog.open) return false;
+
+      const activeElement = dialog.ownerDocument.activeElement as HTMLElement | null;
+      opener = activeElement && typeof activeElement.focus === "function" ? activeElement : null;
+      focusReturnPending = true;
+      try {
+        dialog.showModal();
+      } catch {
+        opener = null;
+        focusReturnPending = false;
+        return false;
+      }
+
+      if (initialFocus?.isConnected) initialFocus.focus();
+      return true;
+    },
+    close(): void {
+      if (!dialog?.open) return;
+      dialog.close();
+      restoreFocus();
+    },
+    isOpen(): boolean {
+      return dialog?.open ?? false;
+    },
+  };
+
+  return controller;
+}
+
 /**
  * Show a reusable native confirmation dialog and resolve true only on confirmation.
  *

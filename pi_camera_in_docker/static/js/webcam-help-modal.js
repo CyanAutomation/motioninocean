@@ -1,6 +1,6 @@
 /** Load, render, and display README help content with safe fallback paths. */
 export async function showWebcamHelpModal(dependencies) {
-    dependencies.openModal({
+    const session = dependencies.openModal({
         title: "Help",
         htmlContent: "<p>Loading help documentation…</p>",
     });
@@ -21,29 +21,26 @@ export async function showWebcamHelpModal(dependencies) {
                 dependencies.warn("Help markdown rendering failed; using plain-text fallback.", error);
                 safeHelpHtml = `<pre>${dependencies.escapeHtml(readmeContent)}</pre>`;
             }
-            dependencies.openModal({ title: "Help", htmlContent: safeHelpHtml });
+            dependencies.updateModal({ title: "Help", htmlContent: safeHelpHtml }, session);
             return;
         }
         if (documentationUrl) {
-            dependencies.openModal({
+            dependencies.updateModal({
                 title: "Help",
                 htmlContent: [
                     `<p>${dependencies.escapeHtml(helpMessage)}</p>`,
                     `<p><a href="${dependencies.escapeHtml(documentationUrl)}" target="_blank" rel="noopener noreferrer">Open documentation</a></p>`,
                 ].join(""),
-            });
+            }, session);
             return;
         }
-        dependencies.openModal({
-            title: "Help",
-            htmlContent: `<p>${dependencies.escapeHtml(helpMessage)}</p>`,
-        });
+        dependencies.updateModal({ title: "Help", htmlContent: `<p>${dependencies.escapeHtml(helpMessage)}</p>` }, session);
     }
     catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);
-        dependencies.openModal({
+        dependencies.updateModal({
             title: "Help",
             htmlContent: `<p>${dependencies.escapeHtml(errorMessage || "Unable to load help documentation.")}</p>`,
-        });
+        }, session);
     }
 }
