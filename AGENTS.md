@@ -417,6 +417,15 @@ make test
 
 These checks are also enforced by GitHub Actions CI pipeline.
 
+For frontend TypeScript/JavaScript changes, stage the intended files and run:
+
+```bash
+npm ci
+npm run fallow:audit -- --staged --gate new-only
+```
+
+The new audit command uses an exact Fallow 3.59.0 pin (staged auditing is unavailable in the existing 3.30.0 health-report version). Fix or explain new findings, report the exit status and limitations, and keep unrelated historical findings out of the change. Exit 2 means the audit could not complete. The PR audit is advisory and compares against the actual merge base. Python, Docker, existing frontend tests and security gates remain unchanged.
+
 ---
 
 ## REST API Patterns

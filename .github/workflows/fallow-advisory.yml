@@ -1,0 +1,55 @@
+name: Fallow advisory
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: motioninocean-fallow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Fallow changed-code audit (advisory)
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Resolve pinned audit tool
+        run: npm exec --yes --package=fallow@3.59.0 -- fallow --version
+      - name: Audit new findings
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${PR_BASE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'Fallow audit could not complete: missing or invalid PR base SHA.' >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+          if ! base="$(git merge-base HEAD "$PR_BASE_SHA")"; then
+            echo 'Fallow audit could not complete: merge base could not be resolved.' >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+          printf 'Fallow merge base: %s\n' "$base" >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          npm run fallow:audit -- --base "$base" --gate new-only || status=$?
+          case "$status" in
+            0) printf 'Fallow verdict: no blocking findings.\n' >> "$GITHUB_STEP_SUMMARY" ;;
+            1) printf 'Fallow verdict: introduced findings (see audit output).\n' >> "$GITHUB_STEP_SUMMARY" ;;
+            *) printf 'Fallow audit could not complete (exit %s).\n' "$status" >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
+          exit "$status"

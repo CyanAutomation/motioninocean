@@ -1,25 +1,35 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   "entry": [
-    "frontend/src/*.ts",
+    "frontend/src/app.ts",
+    "frontend/src/settings.ts",
+    "frontend/src/management.ts",
+    "frontend/src/api-docs.ts",
     "pi_camera_in_docker/static/js/*.js",
     "pi_camera_in_docker/static/css/*.css",
     "scripts/*.js",
-    "tests/frontend/*.mjs"
+    "scripts/frontend-health.ts",
+    "tests/frontend/*.mjs",
+    "tests/frontend/*.test.ts"
   ],
   "health": {
     "maxCyclomatic": 20,
     "maxCognitive": 15,
     "maxCrap": 500,
     "maxUnitSize": 120,
-    "ignore": ["**/node_modules/**", "pi_camera_in_docker/static/js/*.js"]
+    "ignore": [
+      "**/node_modules/**",
+      "pi_camera_in_docker/static/js/*.js"
+    ]
   },
   "duplicates": {
     "mode": "mild",
     "minTokens": 50,
     "minLines": 5,
     "threshold": 0,
-    "ignore": ["pi_camera_in_docker/static/js/*.js"]
+    "ignore": [
+      "pi_camera_in_docker/static/js/*.js"
+    ]
   },
   "rules": {
     "unused-files": "error"
