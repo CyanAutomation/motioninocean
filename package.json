@@ -8,8 +8,7 @@
     "lint": "eslint . --ext .js,.mjs,.cjs,.ts --ignore-pattern 'node_modules/**' --ignore-pattern 'docs/_build/**' --ignore-pattern 'docs/_autosummary/**'",
     "type-check": "node ./node_modules/typescript-native/bin/tsc -p tsconfig.json --noEmit && node ./node_modules/typescript-native/bin/tsc -p tsconfig.tools.json && node ./node_modules/typescript-native/bin/tsc -p tsconfig.tests.json",
     "test:frontend": "tsx --test tests/frontend/*.test.ts",
-    "health:frontend": "tsx scripts/frontend-health.ts",
-    "fallow:audit": "npm exec --yes --package=fallow@3.59.0 -- fallow audit"
+    "health:frontend": "tsx scripts/frontend-health.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

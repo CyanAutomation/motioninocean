@@ -421,10 +421,10 @@ For frontend TypeScript/JavaScript changes, stage the intended files and run:
 
 ```bash
 npm ci
-npm run fallow:audit -- --staged --gate new-only
+npm exec --yes --package=fallow@3.59.0 -- fallow audit --staged --gate new-only
 ```
 
-The new audit command uses an exact Fallow 3.59.0 pin (staged auditing is unavailable in the existing 3.30.0 health-report version). Fix or explain new findings, report the exit status and limitations, and keep unrelated historical findings out of the change. Exit 2 means the audit could not complete. The PR audit is advisory and compares against the actual merge base. Python, Docker, existing frontend tests and security gates remain unchanged.
+The new audit uses an exact Fallow 3.59.0 pin (staged auditing is unavailable in the existing 3.30.0 health-report version). Fix or explain new findings, report the exit status and limitations, and keep unrelated historical findings out of the change. Exit 2 means the audit could not complete. The PR audit is advisory and compares against the actual merge base. Python, Docker, existing frontend tests and security gates remain unchanged. The existing frontend entry configuration treats top-level TypeScript files as entry points; calibrating those roots against Flask templates is a separate follow-up before mandatory enforcement, because it exposes inherited unused exports. Do not treat this advisory result as proof that all orphan files can be detected.
 
 ---
 

@@ -46,7 +46,7 @@ jobs:
           fi
           printf 'Fallow merge base: %s\n' "$base" >> "$GITHUB_STEP_SUMMARY"
           status=0
-          npm run fallow:audit -- --base "$base" --gate new-only || status=$?
+          npm exec --yes --package=fallow@3.59.0 -- fallow audit --base "$base" --gate new-only || status=$?
           case "$status" in
             0) printf 'Fallow verdict: no blocking findings.\n' >> "$GITHUB_STEP_SUMMARY" ;;
             1) printf 'Fallow verdict: introduced findings (see audit output).\n' >> "$GITHUB_STEP_SUMMARY" ;;
