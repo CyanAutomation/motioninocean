@@ -1,7 +1,12 @@
+import { execFileSync } from 'node:child_process';
+import console from 'node:console';
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
+import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 
 const count = value => Number.isSafeInteger(value) && value >= 0;
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const sha = /^[0-9a-f]{40}$/;
 
 function matchesHead(value, head) {
@@ -23,15 +28,22 @@ function isAudit(report, base, head) {
 }
 
 function hasValidAttribution(attribution) {
+  if (!record(attribution)) return false;
   return ['dead_code', 'complexity', 'duplication'].every(key =>
     ['introduced', 'inherited'].every(suffix => count(attribution[key + '_' + suffix])));
 }
 
+function isGateOutcome(outcome) {
+  return record(outcome) && ['pass', 'warn', 'fail', 'skipped'].includes(outcome.status)
+    && typeof outcome.enforced === 'boolean';
+}
+
 function hasConsistentGates(report, status) {
-  const gates = report.gate_outcomes ?? {};
+  const gates = report.gate_outcomes;
+  if (!record(gates) || !Object.values(gates).every(isGateOutcome)) return false;
   const verdictGate = gates['audit-verdict'];
   const additionalFailure = Object.entries(gates).some(([key, outcome]) =>
-    key !== 'audit-verdict' && outcome?.status === 'fail' && outcome.enforced);
+    key !== 'audit-verdict' && outcome.status === 'fail' && outcome.enforced);
   return [
     status === (report.verdict === 'fail' ? 1 : 0),
     verdictGate?.status === report.verdict,
@@ -62,9 +74,8 @@ export function summarize(result) {
     lines.push('', 'Changed files: ' + changed_files_count, '',
       '| Analysis | Introduced | Inherited |', '| --- | ---: | ---: |');
     for (const [key, label] of [['dead_code', 'Dead code'], ['complexity', 'Complexity'], ['duplication', 'Duplication'], ['styling', 'Styling']]) {
-      if (count(attribution[key + '_introduced']) && count(attribution[key + '_inherited'])) {
-        lines.push('| ' + label + ' | ' + attribution[key + '_introduced'] + ' | ' + attribution[key + '_inherited'] + ' |');
-      }
+      const measured = suffix => count(attribution[key + '_' + suffix]) ? attribution[key + '_' + suffix] : 'Not reported';
+      lines.push('| ' + label + ' | ' + measured('introduced') + ' | ' + measured('inherited') + ' |');
     }
     if (count(attribution.complexity_worsened)) lines.push('', 'Worsened complexity: ' + attribution.complexity_worsened);
     if (count(attribution.diff_risk_introduced)) lines.push('', 'Introduced diff risks: ' + attribution.diff_risk_introduced);
@@ -73,16 +84,50 @@ export function summarize(result) {
   return lines.join('\n') + '\n';
 }
 
+function hasUniqueHead(prefix, expected) {
+  try {
+    // Fallow 3.57–3.59 emits an abbreviated SHA. Require it to identify exactly
+    // the checked-out commit, not merely share a textual prefix with the head.
+    const matches = execFileSync('git', ['rev-parse', '--disambiguate=' + prefix],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return matches === expected;
+  } catch {
+    return false;
+  }
+}
+
+function logSummary(summary) {
+  console.log(summary);
+  if (!process.env.GITHUB_STEP_SUMMARY) return;
+  try {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  } catch {
+    console.log('::warning::Could not write Fallow job summary; verdict preserved in the audit log.');
+  }
+}
+
+function logReport(report) {
+  // Disable workflow commands for PR-controlled paths/messages in raw JSON.
+  const token = randomUUID();
+  console.log('::stop-commands::' + token);
+  try {
+    console.log(JSON.stringify(report, null, 2));
+  } finally {
+    console.log('::' + token + '::');
+  }
+}
+
 function main() {
   const [file, status, base, head] = process.argv.slice(2);
   let report;
   try { report = JSON.parse(readFileSync(file, 'utf8')); } catch { /* classify incomplete output */ }
-  const result = classifyAudit(report, /^\d+$/.test(status ?? '') ? Number(status) : 2, base, head);
-  const summary = summarize(result);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-  console.log(summary);
-  if (result.report) console.log(JSON.stringify(result.report, null, 2));
-  if (result.exit) console.error('::error::' + result.reason);
+  let result = classifyAudit(report, /^\d+$/.test(status ?? '') ? Number(status) : 2, base, head);
+  if (result.report && !hasUniqueHead(result.report.head_sha, head)) {
+    result = { label: 'Audit execution error', reason: 'Reported head SHA does not uniquely resolve to the expected commit.', exit: 2 };
+  }
+  logSummary(summarize(result));
+  if (result.report) logReport(result.report);
+  if (result.exit) console.log('::error::' + result.reason);
   else if (result.label !== 'Clean') console.log('::warning::Fallow ' + result.label + '. Review the audit report.');
   process.exitCode = result.exit;
 }

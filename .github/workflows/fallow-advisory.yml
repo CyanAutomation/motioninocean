@@ -30,6 +30,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Resolve pinned audit tool
         run: npm exec --yes --package=fallow@3.59.0 -- fallow --version
+      - name: Test Fallow reporter
+        run: node --test scripts/fallow-ci-report.test.mjs
       - name: Audit new findings
         shell: bash
         env:
@@ -52,5 +54,4 @@ jobs:
           trap 'rm -f "$report"' EXIT
           status=0
           npm exec --yes --package=fallow@3.59.0 -- fallow audit --base "$base" --gate new-only --format json > "$report" || status=$?
-          node --test scripts/fallow-ci-report.test.mjs
           node scripts/fallow-ci-report.mjs "$report" "$status" "$base" "$head"
