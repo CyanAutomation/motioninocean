@@ -805,14 +805,14 @@ def test_run_webcam_mode_forced_real_camera_still_falls_back_when_not_strict(mon
 
     fallback_called = []
 
-    def fake_mock_fallback(_state, _cfg):
-        fallback_called.append(True)
+    def fake_mock_fallback(_state, _cfg, *, automatic_recovery=False):
+        fallback_called.append(automatic_recovery)
 
     monkeypatch.setattr(main, "_init_mock_camera_frames", fake_mock_fallback)
 
     main._run_webcam_mode(state, cfg)
 
-    assert fallback_called
+    assert fallback_called == [True]
     assert state["active_mock_fallback"] is True
 
 
