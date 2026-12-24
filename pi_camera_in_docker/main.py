@@ -5,7 +5,6 @@ Handles creation of Flask apps for webcam and management modes, configuration lo
 device detection, and camera initialization (both mock and real hardware).
 """
 
-import io
 import json
 import logging
 import os
@@ -22,7 +21,6 @@ from uuid import uuid4
 
 from flask import Flask, g, jsonify, render_template, request
 from flask_compress import Compress
-from PIL import Image
 from werkzeug.serving import make_server
 
 from .application_settings import ApplicationSettings
@@ -35,7 +33,11 @@ from .discovery import DiscoveryAnnouncer, build_discovery_payload
 from .feature_flags import FeatureFlags, get_feature_flags, is_flag_enabled
 from .logging_config import configure_logging, log_provenance_info
 from .management_api import register_management_routes
-from .mock_stream_renderer import MockStreamRenderError, render_mio_mock_frame
+from .mock_stream_renderer import (
+    MockStreamRenderError,
+    render_black_mock_frame,
+    render_mio_mock_frame,
+)
 from .modes.webcam import (
     ConnectionTracker,
     FrameBuffer,
@@ -1720,14 +1722,8 @@ def _init_mock_camera_frames(state: Dict[str, Any], cfg: Dict[str, Any]) -> None
     try:
         frame = render_mio_mock_frame(width, height, cfg["jpeg_quality"])
     except MockStreamRenderError:
-        logger.warning(
-            "Mock stream SVG rasterization failed; using black-frame fallback",
-            exc_info=True,
-        )
-        fallback = Image.new("RGB", cfg["resolution"], color=(0, 0, 0))
-        buf = io.BytesIO()
-        fallback.save(buf, format="JPEG", quality=cfg["jpeg_quality"])
-        frame = buf.getvalue()
+        logger.warning("Mock Mio JPEG unavailable; using pre-generated black frame", exc_info=True)
+        frame = render_black_mock_frame(width, height, cfg["jpeg_quality"])
 
     def generate_mock_frames() -> None:
         recording_started.set()

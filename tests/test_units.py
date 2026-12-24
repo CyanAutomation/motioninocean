@@ -866,7 +866,7 @@ def test_init_mock_camera_frames_generates_non_empty_frames_from_mio_renderer(mo
         "shutdown_requested": Event(),
         "output": OutputStub(),
     }
-    cfg = {"resolution": (640, 480), "jpeg_quality": 88, "fps": 30}
+    cfg = {"resolution": (640, 480), "jpeg_quality": 85, "fps": 30}
     rendered_frame = b"\xff\xd8\xffmio-jpeg-bytes"
 
     monkeypatch.setattr(main, "render_mio_mock_frame", lambda *_args, **_kwargs: rendered_frame)
@@ -920,6 +920,7 @@ def test_init_mock_camera_frames_uses_black_frame_fallback_on_render_failure(mon
         raise MockStreamRenderError("boom")
 
     monkeypatch.setattr(main, "render_mio_mock_frame", raise_render_error)
+    monkeypatch.setattr(main, "render_black_mock_frame", lambda *_args: b"\xff\xd8\xffblack-jpeg\xff\xd9")
     monkeypatch.setattr(
         main,
         "time",
