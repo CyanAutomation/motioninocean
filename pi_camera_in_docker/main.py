@@ -35,6 +35,8 @@ from .logging_config import configure_logging, log_provenance_info
 from .management_api import register_management_routes
 from .mock_stream_renderer import (
     MockStreamRenderError,
+    UnsupportedMockSettingsError,
+    closest_supported_mock_settings,
     render_black_mock_frame,
     render_mio_mock_frame,
 )
@@ -1712,18 +1714,39 @@ def _get_camera_info(picamera2_cls: Any) -> Tuple[list, str]:
     return [], "none"
 
 
-def _init_mock_camera_frames(state: Dict[str, Any], cfg: Dict[str, Any]) -> None:
-    """Initialize mock camera frame generation."""
+def _init_mock_camera_frames(
+    state: Dict[str, Any], cfg: Dict[str, Any], *, automatic_recovery: bool = False
+) -> None:
+    """Initialize mock frames, selecting a generated preset when needed."""
     recording_started: Event = state["recording_started"]
     output: FrameBuffer = state["output"]
     shutdown_requested: Event = state["shutdown_requested"]
 
     width, height = cfg["resolution"]
+    jpeg_quality = cfg["jpeg_quality"]
     try:
-        frame = render_mio_mock_frame(width, height, cfg["jpeg_quality"])
+        frame = render_mio_mock_frame(width, height, jpeg_quality)
+    except UnsupportedMockSettingsError as exc:
+        asset_width, asset_height, asset_quality = closest_supported_mock_settings(
+            width, height, jpeg_quality
+        )
+        recovery_label = "automatic camera recovery" if automatic_recovery else "explicit mock mode"
+        logger.warning(
+            "%s requested unsupported mock settings (%sx%s, quality %s); "
+            "using generated preset %sx%s, quality %s: %s",
+            recovery_label,
+            width,
+            height,
+            jpeg_quality,
+            asset_width,
+            asset_height,
+            asset_quality,
+            exc,
+        )
+        frame = render_mio_mock_frame(asset_width, asset_height, asset_quality)
     except MockStreamRenderError:
         logger.warning("Mock Mio JPEG unavailable; using pre-generated black frame", exc_info=True)
-        frame = render_black_mock_frame(width, height, cfg["jpeg_quality"])
+        frame = render_black_mock_frame(width, height, jpeg_quality)
 
     def generate_mock_frames() -> None:
         recording_started.set()
@@ -1902,7 +1925,7 @@ def _run_webcam_mode(state: Dict[str, Any], cfg: Dict[str, Any]) -> None:
             fallback_reason_code,
             cfg.get("fail_on_camera_init_error", False),
         )
-        _init_mock_camera_frames(state, cfg)
+        _init_mock_camera_frames(state, cfg, automatic_recovery=True)
         state["active_mock_fallback"] = True
 
     try:

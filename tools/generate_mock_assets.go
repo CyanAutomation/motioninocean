@@ -23,7 +23,7 @@ func main() {
 	flag.Parse()
 
 	if *verify {
-		verifyAssets(*output)
+		verifyAssets(*output, *source)
 		return
 	}
 	file, err := os.Open(*source)
@@ -36,8 +36,8 @@ func main() {
 	for _, size := range sizes {
 		for _, quality := range qualities {
 			name := fmt.Sprintf("%dx%d_q%d.jpg", size.X, size.Y, quality)
-			writeJPEG(filepath.Join(*output, "mio_"+name), resize(artwork, size), quality)
-			writeJPEG(filepath.Join(*output, "black_"+name), image.NewRGBA(image.Rect(0, 0, size.X, size.Y)), quality)
+			check(writeJPEG(filepath.Join(*output, "mio_"+name), resize(artwork, size), quality))
+			check(writeJPEG(filepath.Join(*output, "black_"+name), image.NewRGBA(image.Rect(0, 0, size.X, size.Y)), quality))
 		}
 	}
 }
@@ -100,14 +100,46 @@ func clamp(value, minimum, maximum int) int {
 	return value
 }
 
-func writeJPEG(path string, img image.Image, quality int) {
-	file, err := os.Create(path)
-	check(err)
-	check(jpeg.Encode(file, img, &jpeg.Options{Quality: quality}))
-	check(file.Close())
+func writeJPEG(path string, img image.Image, quality int) (err error) {
+	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tempPath := file.Name()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = file.Close()
+		}
+		if err != nil {
+			_ = os.Remove(tempPath)
+		}
+	}()
+
+	if err = jpeg.Encode(file, img, &jpeg.Options{Quality: quality}); err != nil {
+		return fmt.Errorf("encode JPEG %s: %w", path, err)
+	}
+	if err = file.Chmod(0644); err != nil {
+		return fmt.Errorf("set JPEG permissions %s: %w", path, err)
+	}
+	if err = file.Close(); err != nil {
+		closed = true
+		return fmt.Errorf("close JPEG %s: %w", path, err)
+	}
+	closed = true
+	if err = os.Rename(tempPath, path); err != nil {
+		return fmt.Errorf("replace JPEG %s: %w", path, err)
+	}
+	return nil
 }
 
-func verifyAssets(root string) {
+func verifyAssets(root, source string) {
+	sourceFile, err := os.Open(source)
+	check(err)
+	artwork, err := png.Decode(sourceFile)
+	check(err)
+	check(sourceFile.Close())
+
 	for _, size := range sizes {
 		for _, quality := range qualities {
 			for _, kind := range []string{"mio", "black"} {
@@ -120,9 +152,53 @@ func verifyAssets(root string) {
 				if img.Bounds().Dx() != size.X || img.Bounds().Dy() != size.Y {
 					check(fmt.Errorf("%s has dimensions %v", path, img.Bounds().Size()))
 				}
+				if kind == "black" {
+					checkBlackPixels(path, img)
+				} else {
+					checkSourceSimilarity(path, resize(artwork, size), img)
+				}
 			}
 		}
 	}
+}
+
+func checkBlackPixels(path string, img image.Image) {
+	bounds := img.Bounds()
+	for y := bounds.Min.Y; y < bounds.Max.Y; y += 7 {
+		for x := bounds.Min.X; x < bounds.Max.X; x += 7 {
+			r, g, b, _ := img.At(x, y).RGBA()
+			if r > 4*257 || g > 4*257 || b > 4*257 {
+				check(fmt.Errorf("%s contains a non-black pixel at %d,%d", path, x, y))
+			}
+		}
+	}
+}
+
+func checkSourceSimilarity(path string, expected, actual image.Image) {
+	bounds := actual.Bounds()
+	var totalError uint64
+	var samples uint64
+	for y := bounds.Min.Y; y < bounds.Max.Y; y += 16 {
+		for x := bounds.Min.X; x < bounds.Max.X; x += 16 {
+			er, eg, eb, _ := expected.At(x, y).RGBA()
+			ar, ag, ab, _ := actual.At(x, y).RGBA()
+			totalError += channelDifference(er, ar) + channelDifference(eg, ag) + channelDifference(eb, ab)
+			samples += 3
+		}
+	}
+	meanError := float64(totalError) / float64(samples)
+	if meanError > 24 {
+		check(fmt.Errorf("%s differs from Mio artwork (mean channel error %.2f)", path, meanError))
+	}
+}
+
+func channelDifference(a, b uint32) uint64 {
+	ai := int64(a >> 8)
+	bi := int64(b >> 8)
+	if ai < bi {
+		return uint64(bi - ai)
+	}
+	return uint64(ai - bi)
 }
 
 func check(err error) {

@@ -53,3 +53,8 @@ def test_unsupported_settings_are_explicit(args):
     """Unsupported mock output dimensions and qualities raise clear errors."""
     with pytest.raises(mock_stream_renderer.MockStreamRenderError, match="Unsupported mock camera"):
         mock_stream_renderer.render_mio_mock_frame(*args)
+
+
+def test_closest_supported_mock_settings_selects_nearest_preset():
+    """Recovery maps unsupported camera settings to the nearest generated JPEG."""
+    assert mock_stream_renderer.closest_supported_mock_settings(1024, 768, 88) == (1280, 720, 85)

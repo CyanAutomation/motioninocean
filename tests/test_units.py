@@ -745,8 +745,8 @@ def test_run_webcam_mode_falls_back_to_mock_on_camera_init_failure_when_not_stri
 
     fallback_called = []
 
-    def fake_mock_fallback(_state, _cfg):
-        fallback_called.append(True)
+    def fake_mock_fallback(_state, _cfg, *, automatic_recovery=False):
+        fallback_called.append(automatic_recovery)
         _state["recording_started"].set()
 
     monkeypatch.setattr(main, "_init_mock_camera_frames", fake_mock_fallback)
@@ -760,7 +760,7 @@ def test_run_webcam_mode_falls_back_to_mock_on_camera_init_failure_when_not_stri
 
     assert state["recording_started"].is_set() is True
     assert state["active_mock_fallback"] is True
-    assert fallback_called
+    assert fallback_called == [True]
     assert warnings
     assert "activating mock fallback" in warnings[0][0]
 
