@@ -57,4 +57,4 @@ def test_unsupported_settings_are_explicit(args):
 
 def test_closest_supported_mock_settings_selects_nearest_preset():
     """Recovery maps unsupported camera settings to the nearest generated JPEG."""
-    assert mock_stream_renderer.closest_supported_mock_settings(1024, 768, 88) == (1280, 720, 85)
+    assert mock_stream_renderer.closest_supported_mock_settings(1024, 768, 88) == (1280, 720, 90)
