@@ -1934,8 +1934,8 @@ def _run_webcam_mode(state: Dict[str, Any], cfg: Dict[str, Any]) -> None:
     # Validate device availability early
     _check_device_availability(cfg)
     state["active_mock_fallback"] = False
-    state["active_stream_resolution"] = cfg["resolution"]
-    state["active_stream_jpeg_quality"] = cfg["jpeg_quality"]
+    state["active_stream_resolution"] = cfg.get("resolution", (640, 480))
+    state["active_stream_jpeg_quality"] = cfg.get("jpeg_quality", 90)
 
     if cfg["mock_camera"]:
         _init_mock_camera_frames(state, cfg)
