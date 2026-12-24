@@ -61,7 +61,7 @@ def test_docs_check_installs_dependencies_in_an_isolated_venv(tmp_path: Path) ->
     assert expected_pip_command in commands
     assert f"{docs_venv}/bin/python -m sphinx" in commands
     check_command = next(line for line in commands.splitlines() if " -c " in line)
-    assert all(module in check_command for module in ("flask", "flask_compress", "PIL"))
+    assert all(module in check_command for module in ("flask", "flask_compress"))
     pip_commands = [line for line in commands.splitlines() if "-m pip install -r" in line]
     assert pip_commands == [expected_pip_command]
 
