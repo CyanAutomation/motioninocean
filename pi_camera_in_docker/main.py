@@ -5,7 +5,6 @@ Handles creation of Flask apps for webcam and management modes, configuration lo
 device detection, and camera initialization (both mock and real hardware).
 """
 
-import io
 import json
 import logging
 import os
@@ -22,7 +21,6 @@ from uuid import uuid4
 
 from flask import Flask, g, jsonify, render_template, request
 from flask_compress import Compress
-from PIL import Image
 from werkzeug.serving import make_server
 
 from .application_settings import ApplicationSettings
@@ -35,7 +33,13 @@ from .discovery import DiscoveryAnnouncer, build_discovery_payload
 from .feature_flags import FeatureFlags, get_feature_flags, is_flag_enabled
 from .logging_config import configure_logging, log_provenance_info
 from .management_api import register_management_routes
-from .mock_stream_renderer import MockStreamRenderError, render_mio_mock_frame
+from .mock_stream_renderer import (
+    MockStreamRenderError,
+    UnsupportedMockSettingsError,
+    closest_supported_mock_settings,
+    render_black_mock_frame,
+    render_mio_mock_frame,
+)
 from .modes.webcam import (
     ConnectionTracker,
     FrameBuffer,
@@ -945,13 +949,28 @@ class ConfigResponseBuilder:
             max_connections,
         )
 
+        active_resolution = tuple(
+            self.state.get("active_stream_resolution", self.config["resolution"])
+        )
+        active_jpeg_quality = self.state.get(
+            "active_stream_jpeg_quality", self.config["jpeg_quality"]
+        )
+        camera_settings: Dict[str, Any] = {
+            "resolution": list(active_resolution),
+            "fps": self.config["fps"],
+            "target_fps": self.config["target_fps"],
+            "jpeg_quality": active_jpeg_quality,
+        }
+        configured_resolution = tuple(self.config["resolution"])
+        if (
+            active_resolution != configured_resolution
+            or active_jpeg_quality != self.config["jpeg_quality"]
+        ):
+            camera_settings["configured_resolution"] = list(configured_resolution)
+            camera_settings["configured_jpeg_quality"] = self.config["jpeg_quality"]
+
         response_dict = {
-            "camera_settings": {
-                "resolution": list(self.config["resolution"]),
-                "fps": self.config["fps"],
-                "target_fps": self.config["target_fps"],
-                "jpeg_quality": self.config["jpeg_quality"],
-            },
+            "camera_settings": camera_settings,
             "stream_control": {
                 "max_stream_connections": self.state.get(
                     "max_stream_connections", self.config["max_stream_connections"]
@@ -1710,24 +1729,50 @@ def _get_camera_info(picamera2_cls: Any) -> Tuple[list, str]:
     return [], "none"
 
 
-def _init_mock_camera_frames(state: Dict[str, Any], cfg: Dict[str, Any]) -> None:
-    """Initialize mock camera frame generation."""
+def _init_mock_camera_frames(
+    state: Dict[str, Any], cfg: Dict[str, Any], *, automatic_recovery: bool = False
+) -> None:
+    """Initialize mock frames, selecting a generated preset when needed."""
     recording_started: Event = state["recording_started"]
     output: FrameBuffer = state["output"]
     shutdown_requested: Event = state["shutdown_requested"]
 
     width, height = cfg["resolution"]
+    jpeg_quality = cfg["jpeg_quality"]
     try:
-        frame = render_mio_mock_frame(width, height, cfg["jpeg_quality"])
-    except MockStreamRenderError:
-        logger.warning(
-            "Mock stream SVG rasterization failed; using black-frame fallback",
-            exc_info=True,
+        frame = render_mio_mock_frame(width, height, jpeg_quality)
+    except UnsupportedMockSettingsError as exc:
+        asset_width, asset_height, asset_quality = closest_supported_mock_settings(
+            width, height, jpeg_quality
         )
-        fallback = Image.new("RGB", cfg["resolution"], color=(0, 0, 0))
-        buf = io.BytesIO()
-        fallback.save(buf, format="JPEG", quality=cfg["jpeg_quality"])
-        frame = buf.getvalue()
+        recovery_label = "automatic camera recovery" if automatic_recovery else "explicit mock mode"
+        logger.warning(
+            "%s requested unsupported mock settings (%sx%s, quality %s); "
+            "using generated preset %sx%s, quality %s: %s",
+            recovery_label,
+            width,
+            height,
+            jpeg_quality,
+            asset_width,
+            asset_height,
+            asset_quality,
+            exc,
+        )
+        try:
+            frame = render_mio_mock_frame(asset_width, asset_height, asset_quality)
+        except MockStreamRenderError:
+            logger.warning(
+                "Selected mock Mio JPEG unavailable; using black frame for selected preset",
+                exc_info=True,
+            )
+            frame = render_black_mock_frame(asset_width, asset_height, asset_quality)
+        width, height, jpeg_quality = asset_width, asset_height, asset_quality
+    except MockStreamRenderError:
+        logger.warning("Mock Mio JPEG unavailable; using pre-generated black frame", exc_info=True)
+        frame = render_black_mock_frame(width, height, jpeg_quality)
+
+    state["active_stream_resolution"] = (width, height)
+    state["active_stream_jpeg_quality"] = jpeg_quality
 
     def generate_mock_frames() -> None:
         recording_started.set()
@@ -1889,6 +1934,8 @@ def _run_webcam_mode(state: Dict[str, Any], cfg: Dict[str, Any]) -> None:
     # Validate device availability early
     _check_device_availability(cfg)
     state["active_mock_fallback"] = False
+    state["active_stream_resolution"] = cfg.get("resolution", (640, 480))
+    state["active_stream_jpeg_quality"] = cfg.get("jpeg_quality", 90)
 
     if cfg["mock_camera"]:
         _init_mock_camera_frames(state, cfg)
@@ -1906,7 +1953,7 @@ def _run_webcam_mode(state: Dict[str, Any], cfg: Dict[str, Any]) -> None:
             fallback_reason_code,
             cfg.get("fail_on_camera_init_error", False),
         )
-        _init_mock_camera_frames(state, cfg)
+        _init_mock_camera_frames(state, cfg, automatic_recovery=True)
         state["active_mock_fallback"] = True
 
     try:

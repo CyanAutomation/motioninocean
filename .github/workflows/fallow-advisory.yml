@@ -1,0 +1,57 @@
+name: Fallow advisory
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: motioninocean-fallow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Fallow changed-code audit (advisory)
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Resolve pinned audit tool
+        run: npm exec --yes --package=fallow@3.59.0 -- fallow --version
+      - name: Test Fallow reporter
+        run: node --test scripts/fallow-ci-report.test.mjs
+      - name: Audit new findings
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${PR_BASE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '## Fallow: Audit execution error' >> "$GITHUB_STEP_SUMMARY"
+            echo '::error::Missing or invalid PR base SHA.'
+            exit 2
+          fi
+          if ! base="$(git merge-base HEAD "$PR_BASE_SHA")"; then
+            echo '## Fallow: Audit execution error' >> "$GITHUB_STEP_SUMMARY"
+            echo '::error::Cannot determine the pull request merge base.'
+            exit 2
+          fi
+          head="$(git rev-parse HEAD)"
+          printf 'Fallow merge base: %s\n' "$base" >> "$GITHUB_STEP_SUMMARY"
+          report="$(mktemp)"
+          trap 'rm -f "$report"' EXIT
+          status=0
+          npm exec --yes --package=fallow@3.59.0 -- fallow audit --base "$base" --gate new-only --format json > "$report" || status=$?
+          node scripts/fallow-ci-report.mjs "$report" "$status" "$base" "$head"
