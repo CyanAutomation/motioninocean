@@ -8,12 +8,14 @@
     "lint": "eslint . --ext .js,.mjs,.cjs,.ts --ignore-pattern 'node_modules/**' --ignore-pattern 'docs/_build/**' --ignore-pattern 'docs/_autosummary/**'",
     "type-check": "node ./node_modules/typescript-native/bin/tsc -p tsconfig.json --noEmit && node ./node_modules/typescript-native/bin/tsc -p tsconfig.tools.json && node ./node_modules/typescript-native/bin/tsc -p tsconfig.tests.json",
     "test:frontend": "tsx --test tests/frontend/*.test.ts",
-    "health:frontend": "tsx scripts/frontend-health.ts"
+    "health:frontend": "tsx scripts/frontend-health.ts",
+    "fallow:audit": "node node_modules/fallow/bin/fallow audit"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
+    "fallow": "3.59.1",
     "globals": "^17.15.0",
     "tsx": "4.23.16",
     "typescript": "npm:@typescript/typescript6@6.0.2",

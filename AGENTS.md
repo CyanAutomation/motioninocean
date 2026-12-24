@@ -421,7 +421,7 @@ For frontend TypeScript/JavaScript changes, stage the intended files and run:
 
 ```bash
 npm ci
-npm exec --yes --package=fallow@3.59.0 -- fallow audit --staged --gate new-only
+npm run fallow:audit -- --staged --gate new-only
 ```
 
 
@@ -431,12 +431,12 @@ Before pushing or declaring the PR ready, also audit the full proposed PR delta 
 : "${TARGET_BRANCH:?Set TARGET_BRANCH to the actual PR target branch}" &&
   git fetch --no-tags origin "refs/heads/$TARGET_BRANCH" &&
   base=$(git merge-base HEAD FETCH_HEAD) &&
-  npm exec --yes --package=fallow@3.59.0 -- fallow audit --base "$base" --gate new-only
+  npm run fallow:audit -- --base "$base" --gate new-only
 ```
 
 Do not confuse a successful staged audit with a clean full-PR audit. Report the actual verdict (clean, warnings, introduced findings, or execution error), distinguishing new findings from inherited findings. Fix or explain new findings without weakening tests or adding broad suppressions; if the target or audit cannot be resolved, report that limitation instead of claiming a pass. CI reporting is advisory; its green job status alone is not proof of a clean audit.
 
-The new audit uses an exact Fallow 3.59.0 pin (staged auditing is unavailable in the existing 3.30.0 health-report version). Fix or explain new findings, report the exit status and limitations, and keep unrelated historical findings out of the change. Exit 2 means the audit could not complete. The PR audit is advisory and compares against the actual merge base. Python, Docker, existing frontend tests and security gates remain unchanged. The existing frontend entry configuration treats top-level TypeScript files as entry points; calibrating those roots against Flask templates is a separate follow-up before mandatory enforcement, because it exposes inherited unused exports. Do not treat this advisory result as proof that all orphan files can be detected.
+Both the changed-code audit and existing frontend coverage-aware health reporting use exact lockfile-installed Fallow 3.59.1, with the original reporting flags and thresholds unchanged. Fix or explain new findings, report the exit status and limitations, and keep unrelated historical findings out of the change. Exit 2 means the audit could not complete. The PR audit is advisory and compares against the actual merge base. Python, Docker, existing frontend tests and security gates remain unchanged. Frontend TypeScript roots explicitly match the four Flask template script entry points, while generated static assets retain their existing treatment. Verify new orphan detection without broadening exclusions.
 
 ---
 
@@ -960,3 +960,5 @@ See [Code Style Guidelines](#code-style-guidelines) above for examples.
 - [docs/ENVIRONMENT_VARIABLES_DOCUMENTATION_COMPLETE.md](docs/ENVIRONMENT_VARIABLES_DOCUMENTATION_COMPLETE.md) — Complete env var listing
 - [Makefile](Makefile) — All available development commands
 - [containers/README.md](containers/README.md) — Docker-first deployment directory patterns
+
+Successful Fallow execution is required for a green audit job; valid findings remain advisory. Review bounded finding identities and the exact-head validated JSON artifact (seven-day retention). Report audit install, execution, base resolution, validation, and artifact failures as unverified; never treat inherited debt as a merge gate.

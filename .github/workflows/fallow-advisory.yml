@@ -2,7 +2,6 @@ name: Fallow advisory
 
 on:
   pull_request:
-    branches: [main, develop]
 
 permissions:
   contents: read
@@ -14,7 +13,6 @@ concurrency:
 jobs:
   audit:
     name: Fallow changed-code audit (advisory)
-    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -28,9 +26,7 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - name: Resolve pinned audit tool
-        run: npm exec --yes --package=fallow@3.59.0 -- fallow --version
-      - name: Test Fallow reporter
+      - name: Test Fallow verdict reporter
         run: node --test scripts/fallow-ci-report.test.mjs
       - name: Audit new findings
         shell: bash
@@ -38,20 +34,22 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          if [[ ! "${PR_BASE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo '## Fallow: Audit execution error' >> "$GITHUB_STEP_SUMMARY"
-            echo '::error::Missing or invalid PR base SHA.'
-            exit 2
-          fi
-          if ! base="$(git merge-base HEAD "$PR_BASE_SHA")"; then
-            echo '## Fallow: Audit execution error' >> "$GITHUB_STEP_SUMMARY"
-            echo '::error::Cannot determine the pull request merge base.'
+          if [[ ! "${PR_BASE_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || ! base="$(git merge-base HEAD "$PR_BASE_SHA")"; then
+            printf '## Fallow: Audit execution error\n\nCannot resolve the PR merge base.\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Missing or unresolvable PR merge base; Fallow audit is unverified."
             exit 2
           fi
           head="$(git rev-parse HEAD)"
-          printf 'Fallow merge base: %s\n' "$base" >> "$GITHUB_STEP_SUMMARY"
           report="$(mktemp)"
-          trap 'rm -f "$report"' EXIT
+          diagnostics="$(mktemp)"
+          trap 'rm -f "$report" "$diagnostics"' EXIT
           status=0
-          npm exec --yes --package=fallow@3.59.0 -- fallow audit --base "$base" --gate new-only --format json > "$report" || status=$?
-          node scripts/fallow-ci-report.mjs "$report" "$status" "$base" "$head"
+          npm run --silent fallow:audit -- --base "$base" --gate new-only --format json > "$report" 2> "$diagnostics" || status=$?
+          node scripts/fallow-ci-report.mjs "$report" "$status" "$base" "$head" "$RUNNER_TEMP/fallow-validated-report.json" "$diagnostics"
+      - name: Retain validated Fallow report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fallow-audit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fallow-validated-report.json
+          retention-days: 7
+          if-no-files-found: error
