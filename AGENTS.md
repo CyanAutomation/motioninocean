@@ -417,6 +417,27 @@ make test
 
 These checks are also enforced by GitHub Actions CI pipeline.
 
+For frontend TypeScript/JavaScript changes, stage the intended files and run:
+
+```bash
+npm ci
+npm exec --yes --package=fallow@3.59.0 -- fallow audit --staged --gate new-only
+```
+
+
+Before pushing or declaring the PR ready, also audit the full proposed PR delta (including previously committed changes), using the same installed tool and scope. Set `TARGET_BRANCH` to the actual PR target branch before running the commands (for example, `main` or `develop`). Refresh the target branch and obtain its merge base with your branch; from the repository root run:
+
+```sh
+: "${TARGET_BRANCH:?Set TARGET_BRANCH to the actual PR target branch}" &&
+  git fetch --no-tags origin "refs/heads/$TARGET_BRANCH" &&
+  base=$(git merge-base HEAD FETCH_HEAD) &&
+  npm exec --yes --package=fallow@3.59.0 -- fallow audit --base "$base" --gate new-only
+```
+
+Do not confuse a successful staged audit with a clean full-PR audit. Report the actual verdict (clean, warnings, introduced findings, or execution error), distinguishing new findings from inherited findings. Fix or explain new findings without weakening tests or adding broad suppressions; if the target or audit cannot be resolved, report that limitation instead of claiming a pass. CI reporting is advisory; its green job status alone is not proof of a clean audit.
+
+The new audit uses an exact Fallow 3.59.0 pin (staged auditing is unavailable in the existing 3.30.0 health-report version). Fix or explain new findings, report the exit status and limitations, and keep unrelated historical findings out of the change. Exit 2 means the audit could not complete. The PR audit is advisory and compares against the actual merge base. Python, Docker, existing frontend tests and security gates remain unchanged. The existing frontend entry configuration treats top-level TypeScript files as entry points; calibrating those roots against Flask templates is a separate follow-up before mandatory enforcement, because it exposes inherited unused exports. Do not treat this advisory result as proof that all orphan files can be detected.
+
 ---
 
 ## REST API Patterns
