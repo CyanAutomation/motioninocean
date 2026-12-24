@@ -177,18 +177,24 @@ func checkBlackPixels(path string, img image.Image) {
 func checkSourceSimilarity(path string, expected, actual image.Image) {
 	bounds := actual.Bounds()
 	var totalError uint64
-	var samples uint64
+	var foregroundSamples uint64
 	for y := bounds.Min.Y; y < bounds.Max.Y; y += 16 {
 		for x := bounds.Min.X; x < bounds.Max.X; x += 16 {
 			er, eg, eb, _ := expected.At(x, y).RGBA()
+			if er <= 20*257 && eg <= 20*257 && eb <= 20*257 {
+				continue
+			}
 			ar, ag, ab, _ := actual.At(x, y).RGBA()
 			totalError += channelDifference(er, ar) + channelDifference(eg, ag) + channelDifference(eb, ab)
-			samples += 3
+			foregroundSamples++
 		}
 	}
-	meanError := float64(totalError) / float64(samples)
-	if meanError > 24 {
-		check(fmt.Errorf("%s differs from Mio artwork (mean channel error %.2f)", path, meanError))
+	if foregroundSamples < 10 {
+		check(fmt.Errorf("%s did not sample enough Mio artwork pixels", path))
+	}
+	meanError := float64(totalError) / float64(foregroundSamples*3)
+	if meanError > 8 {
+		check(fmt.Errorf("%s differs from Mio artwork (foreground mean channel error %.2f)", path, meanError))
 	}
 }
 

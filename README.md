@@ -66,7 +66,9 @@ To connect webcam nodes to the hub, follow the [directory-based multi-host setup
 
 ### Try webcam mode without a Raspberry Pi
 
-Run these commands from the copied webcam deployment directory. The mock overlay enables mock camera mode and removes hardware device access. Mock mode has pre-generated JPEG presets for 640x480, 1280x720, and 1920x1080 at JPEG qualities 75, 85, and 90. If another mock setting is requested, the app logs the requested and selected preset; automatic real-camera recovery uses the nearest generated preset while leaving real-camera configuration unchanged. On a Raspberry Pi or another ARM64 host, use the default platform; on an AMD64 host, select its native image:
+Run these commands from the copied webcam deployment directory. The mock overlay enables mock camera mode and removes hardware device access. On a Raspberry Pi or another ARM64 host, use the default platform; on an AMD64 host, select its native image:
+
+Mock mode has pre-generated JPEG presets for 640x480, 1280x720, and 1920x1080 at JPEG qualities 75, 85, and 90. For another mock setting, the app logs the requested and selected preset. Automatic real-camera recovery uses the nearest generated preset while leaving real-camera configuration unchanged.
 
 ```bash
 cd ~/containers/motion-in-ocean-webcam
