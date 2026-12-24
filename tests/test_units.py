@@ -952,7 +952,8 @@ def test_init_mock_camera_frames_uses_black_when_selected_mio_asset_is_missing(m
 
     assert mio_calls == [(1024, 768, 88), (1280, 720, 90)]
     assert black_calls == [(1280, 720, 90)]
-    assert writes and writes[0].startswith(b"\xff\xd8\xff")
+    assert writes
+    assert writes[0].startswith(b"\xff\xd8\xff")
     assert state["active_stream_resolution"] == (1280, 720)
     assert state["active_stream_jpeg_quality"] == 90
 

@@ -949,19 +949,28 @@ class ConfigResponseBuilder:
             max_connections,
         )
 
+        active_resolution = tuple(
+            self.state.get("active_stream_resolution", self.config["resolution"])
+        )
+        active_jpeg_quality = self.state.get(
+            "active_stream_jpeg_quality", self.config["jpeg_quality"]
+        )
+        camera_settings: Dict[str, Any] = {
+            "resolution": list(active_resolution),
+            "fps": self.config["fps"],
+            "target_fps": self.config["target_fps"],
+            "jpeg_quality": active_jpeg_quality,
+        }
+        configured_resolution = tuple(self.config["resolution"])
+        if (
+            active_resolution != configured_resolution
+            or active_jpeg_quality != self.config["jpeg_quality"]
+        ):
+            camera_settings["configured_resolution"] = list(configured_resolution)
+            camera_settings["configured_jpeg_quality"] = self.config["jpeg_quality"]
+
         response_dict = {
-            "camera_settings": {
-                "resolution": list(
-                    self.state.get("active_stream_resolution", self.config["resolution"])
-                ),
-                "configured_resolution": list(self.config["resolution"]),
-                "fps": self.config["fps"],
-                "target_fps": self.config["target_fps"],
-                "jpeg_quality": self.state.get(
-                    "active_stream_jpeg_quality", self.config["jpeg_quality"]
-                ),
-                "configured_jpeg_quality": self.config["jpeg_quality"],
-            },
+            "camera_settings": camera_settings,
             "stream_control": {
                 "max_stream_connections": self.state.get(
                     "max_stream_connections", self.config["max_stream_connections"]
