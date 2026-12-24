@@ -11,7 +11,7 @@ const testFiles = (await readdir(testDirectory))
   .map((file) => join(testDirectory, file));
 
 if (Number(process.versions.node.split(".")[0]) < 26) {
-  console.error("Frontend health reporting requires Node.js 26 or newer (Fallow 3.30.0).");
+  console.error("Frontend health reporting requires Node.js 26 or newer.");
   process.exit(1);
 }
 
@@ -32,9 +32,8 @@ try {
   run(process.execPath, ["--import", "tsx", "--test", ...testFiles], {
     env: { ...process.env, NODE_V8_COVERAGE: coverageDirectory },
   });
-  run("npx", [
-    "--yes",
-    "fallow@3.30.0",
+  run(process.execPath, [
+    "node_modules/fallow/bin/fallow",
     "health",
     "--coverage",
     coverageDirectory,
@@ -43,9 +42,8 @@ try {
     "markdown",
     "--explain",
   ]);
-  run("npx", [
-    "--yes",
-    "fallow@3.30.0",
+  run(process.execPath, [
+    "node_modules/fallow/bin/fallow",
     "health",
     "--complexity",
     "--max-crap",

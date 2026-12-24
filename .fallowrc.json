@@ -1,7 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   "entry": [
-    "frontend/src/*.ts",
+    "frontend/src/app.ts",
+    "frontend/src/settings.ts",
+    "frontend/src/management.ts",
+    "frontend/src/api-docs.ts",
     "pi_camera_in_docker/static/js/*.js",
     "pi_camera_in_docker/static/css/*.css",
     "scripts/*.js",
