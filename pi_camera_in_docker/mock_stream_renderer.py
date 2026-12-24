@@ -54,7 +54,9 @@ def _load_frame(width: int, height: int, jpeg_quality: int, *, fallback: bool) -
         raise UnsupportedMockSettingsError(message)
     if jpeg_quality not in SUPPORTED_JPEG_QUALITIES:
         supported_qualities = ", ".join(str(value) for value in sorted(SUPPORTED_JPEG_QUALITIES))
-        message = f"Unsupported mock camera JPEG quality {jpeg_quality}; supported: {supported_qualities}"
+        message = (
+            f"Unsupported mock camera JPEG quality {jpeg_quality}; supported: {supported_qualities}"
+        )
         raise UnsupportedMockSettingsError(message)
 
     kind = "black" if fallback else "mio"
