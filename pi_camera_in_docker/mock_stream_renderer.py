@@ -37,8 +37,9 @@ def closest_supported_mock_settings(
     """Return the closest generated resolution and quality for recovery."""
     resolution = min(
         SUPPORTED_RESOLUTIONS,
-        key=lambda item: abs(item[0] - width) / max(width, 1)
-        + abs(item[1] - height) / max(height, 1),
+        key=lambda item: (
+            abs(item[0] - width) / max(width, 1) + abs(item[1] - height) / max(height, 1)
+        ),
     )
     quality = min(SUPPORTED_JPEG_QUALITIES, key=lambda item: abs(item - jpeg_quality))
     return resolution[0], resolution[1], quality
@@ -53,10 +54,7 @@ def _load_frame(width: int, height: int, jpeg_quality: int, *, fallback: bool) -
         raise UnsupportedMockSettingsError(message)
     if jpeg_quality not in SUPPORTED_JPEG_QUALITIES:
         supported_qualities = ", ".join(str(value) for value in sorted(SUPPORTED_JPEG_QUALITIES))
-        message = (
-            f"Unsupported mock camera JPEG quality {jpeg_quality}; "
-            f"supported: {supported_qualities}"
-        )
+        message = f"Unsupported mock camera JPEG quality {jpeg_quality}; supported: {supported_qualities}"
         raise UnsupportedMockSettingsError(message)
 
     kind = "black" if fallback else "mio"

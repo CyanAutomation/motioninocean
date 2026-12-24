@@ -920,7 +920,9 @@ def test_init_mock_camera_frames_uses_black_frame_fallback_on_render_failure(mon
         raise MockStreamRenderError("boom")
 
     monkeypatch.setattr(main, "render_mio_mock_frame", raise_render_error)
-    monkeypatch.setattr(main, "render_black_mock_frame", lambda *_args: b"\xff\xd8\xffblack-jpeg\xff\xd9")
+    monkeypatch.setattr(
+        main, "render_black_mock_frame", lambda *_args: b"\xff\xd8\xffblack-jpeg\xff\xd9"
+    )
     monkeypatch.setattr(
         main,
         "time",
