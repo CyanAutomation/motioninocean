@@ -12,7 +12,7 @@ MOTION_ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 DOCS_VENV ?= $(MOTION_ROOT).venv-docs
 DOCS_PYTHON ?= $(abspath $(DOCS_VENV)/bin/python)
 
-.PHONY: help install install-dev install-node ensure-dev-tools ensure-docs-tools test test-frontend frontend-health lint format type-check security check-feature-flag-usage check-skill-review-freshness clean run-mock docker-build docker-build-prod docker-build-arm64 docker-build-prod-arm64 docker-build-amd64 docker-build-prod-amd64 docker-build-all docker-build-prod-all docker-run docker-stop docker-clean pre-commit validate-diagrams docs-build docs-check jsdoc docs-clean ci validate
+.PHONY: help install install-dev install-node ensure-dev-tools ensure-docs-tools test test-frontend frontend-health lint format type-check security check-feature-flag-usage check-skill-review-freshness clean run-mock docker-build docker-build-prod docker-build-arm64 docker-build-prod-arm64 docker-build-amd64 docker-build-prod-amd64 docker-build-all docker-build-prod-all docker-run docker-stop docker-clean pre-commit validate-diagrams docs-build docs-check jsdoc docs-clean ci validate generate-mock-assets verify-mock-assets
 
 # Default target: show help
 help:
@@ -134,7 +134,7 @@ ensure-docs-tools:
 	@if [ ! -x "$(DOCS_PYTHON)" ]; then \
 		$(PYTHON) -m venv "$(DOCS_VENV)"; \
 	fi
-	@if ! "$(DOCS_PYTHON)" -c "import importlib.util, sys; sys.exit(0 if all(importlib.util.find_spec(name) for name in ('flask', 'flask_compress', 'PIL', 'sphinx', 'myst_parser', 'sphinxcontrib.mermaid')) else 1)"; then \
+	@if ! "$(DOCS_PYTHON)" -c "import importlib.util, sys; sys.exit(0 if all(importlib.util.find_spec(name) for name in ('flask', 'flask_compress', 'sphinx', 'myst_parser', 'sphinxcontrib.mermaid')) else 1)"; then \
 		echo "Installing application and pinned documentation dependencies into $(DOCS_VENV)..."; \
 		"$(DOCS_PYTHON)" -m pip install -r "$(MOTION_ROOT)requirements.txt" -r "$(MOTION_ROOT)requirements-docs.txt"; \
 	fi
@@ -199,6 +199,13 @@ test-integration: ensure-dev-tools
 test-config: ensure-dev-tools
 	@echo "Running configuration tests..."
 	$(PYTHON) -m pytest tests/test_config.py -v
+
+# Generate and verify the checked-in offline mock camera JPEG assets.
+generate-mock-assets:
+	go run tools/generate_mock_assets.go
+
+verify-mock-assets:
+	go run tools/generate_mock_assets.go --verify
 
 # Development targets
 run-mock:
