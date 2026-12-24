@@ -951,10 +951,16 @@ class ConfigResponseBuilder:
 
         response_dict = {
             "camera_settings": {
-                "resolution": list(self.config["resolution"]),
+                "resolution": list(
+                    self.state.get("active_stream_resolution", self.config["resolution"])
+                ),
+                "configured_resolution": list(self.config["resolution"]),
                 "fps": self.config["fps"],
                 "target_fps": self.config["target_fps"],
-                "jpeg_quality": self.config["jpeg_quality"],
+                "jpeg_quality": self.state.get(
+                    "active_stream_jpeg_quality", self.config["jpeg_quality"]
+                ),
+                "configured_jpeg_quality": self.config["jpeg_quality"],
             },
             "stream_control": {
                 "max_stream_connections": self.state.get(
@@ -1743,10 +1749,21 @@ def _init_mock_camera_frames(
             asset_quality,
             exc,
         )
-        frame = render_mio_mock_frame(asset_width, asset_height, asset_quality)
+        try:
+            frame = render_mio_mock_frame(asset_width, asset_height, asset_quality)
+        except MockStreamRenderError:
+            logger.warning(
+                "Selected mock Mio JPEG unavailable; using black frame for selected preset",
+                exc_info=True,
+            )
+            frame = render_black_mock_frame(asset_width, asset_height, asset_quality)
+        width, height, jpeg_quality = asset_width, asset_height, asset_quality
     except MockStreamRenderError:
         logger.warning("Mock Mio JPEG unavailable; using pre-generated black frame", exc_info=True)
         frame = render_black_mock_frame(width, height, jpeg_quality)
+
+    state["active_stream_resolution"] = (width, height)
+    state["active_stream_jpeg_quality"] = jpeg_quality
 
     def generate_mock_frames() -> None:
         recording_started.set()
@@ -1908,6 +1925,8 @@ def _run_webcam_mode(state: Dict[str, Any], cfg: Dict[str, Any]) -> None:
     # Validate device availability early
     _check_device_availability(cfg)
     state["active_mock_fallback"] = False
+    state["active_stream_resolution"] = cfg["resolution"]
+    state["active_stream_jpeg_quality"] = cfg["jpeg_quality"]
 
     if cfg["mock_camera"]:
         _init_mock_camera_frames(state, cfg)

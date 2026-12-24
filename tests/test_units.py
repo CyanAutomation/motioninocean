@@ -830,11 +830,19 @@ def test_api_config_runtime_includes_mock_fallback_observability_fields(monkeypa
 
     app = main.create_webcam_app()
     app.motion_state["active_mock_fallback"] = True
+    app.motion_state["active_stream_resolution"] = (1280, 720)
+    app.motion_state["active_stream_jpeg_quality"] = 85
 
     response = app.test_client().get("/api/config")
 
     assert response.status_code == 200
-    runtime = response.get_json()["runtime"]
+    payload = response.get_json()
+    camera_settings = payload["camera_settings"]
+    assert camera_settings["resolution"] == [1280, 720]
+    assert camera_settings["configured_resolution"] == [640, 480]
+    assert camera_settings["jpeg_quality"] == 85
+    assert camera_settings["configured_jpeg_quality"] == 90
+    runtime = payload["runtime"]
     assert runtime["mock_camera"] is False
     assert runtime["configured_mock_camera"] is False
     assert runtime["active_mock_fallback"] is True
@@ -887,15 +895,20 @@ def test_init_mock_camera_frames_generates_non_empty_frames_from_mio_renderer(mo
     assert len(writes[0]) > 0
 
 
-def test_init_mock_camera_frames_uses_black_frame_fallback_on_render_failure(monkeypatch):
-    """Mock frame init should switch to black-frame JPEG fallback when rendering fails."""
+def test_init_mock_camera_frames_uses_black_when_selected_mio_asset_is_missing(monkeypatch):
+    """Missing selected Mio assets fall back to black with matching stream dimensions."""
     from threading import Event
     from types import SimpleNamespace
 
     from pi_camera_in_docker import main
-    from pi_camera_in_docker.mock_stream_renderer import MockStreamRenderError
+    from pi_camera_in_docker.mock_stream_renderer import (
+        MockStreamRenderError,
+        UnsupportedMockSettingsError,
+    )
 
     writes = []
+    mio_calls = []
+    black_calls = []
 
     class OutputStub:
         def write(self, frame):
@@ -914,15 +927,20 @@ def test_init_mock_camera_frames_uses_black_frame_fallback_on_render_failure(mon
         "shutdown_requested": Event(),
         "output": OutputStub(),
     }
-    cfg = {"resolution": (640, 480), "jpeg_quality": 75, "fps": 20}
+    cfg = {"resolution": (1024, 768), "jpeg_quality": 88, "fps": 20}
 
-    def raise_render_error(*_args, **_kwargs):
-        raise MockStreamRenderError("boom")
+    def render_mio(width, height, quality):
+        mio_calls.append((width, height, quality))
+        if len(mio_calls) == 1:
+            raise UnsupportedMockSettingsError("unsupported request")
+        raise MockStreamRenderError("selected Mio asset is missing")
 
-    monkeypatch.setattr(main, "render_mio_mock_frame", raise_render_error)
-    monkeypatch.setattr(
-        main, "render_black_mock_frame", lambda *_args: b"\xff\xd8\xffblack-jpeg\xff\xd9"
-    )
+    def render_black(width, height, quality):
+        black_calls.append((width, height, quality))
+        return b"\xff\xd8\xffblack-jpeg\xff\xd9"
+
+    monkeypatch.setattr(main, "render_mio_mock_frame", render_mio)
+    monkeypatch.setattr(main, "render_black_mock_frame", render_black)
     monkeypatch.setattr(
         main,
         "time",
@@ -932,9 +950,11 @@ def test_init_mock_camera_frames_uses_black_frame_fallback_on_render_failure(mon
 
     main._init_mock_camera_frames(state, cfg)
 
-    assert writes
-    assert writes[0][:3] == b"\xff\xd8\xff"
-    assert len(writes[0]) > 3
+    assert mio_calls == [(1024, 768, 88), (1280, 720, 90)]
+    assert black_calls == [(1280, 720, 90)]
+    assert writes and writes[0].startswith(b"\xff\xd8\xff")
+    assert state["active_stream_resolution"] == (1280, 720)
+    assert state["active_stream_jpeg_quality"] == 90
 
 
 def test_run_webcam_mode_raises_unexpected_camera_exception_even_when_not_strict(monkeypatch):
