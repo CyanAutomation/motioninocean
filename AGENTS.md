@@ -84,6 +84,11 @@ Files: [pi_camera_in_docker/](pi_camera_in_docker/)
 
 ---
 
+## Programmatic capability parity
+
+- For each meaningful user-visible data read or domain action, provide a documented, typed, tested programmatic equivalent where appropriate. Share domain logic, validation, and authorization across callers. Do not weaken authorization, expose privileged operations outside existing authorization/trust boundaries, or add endpoints for presentation-only behavior. New features should demonstrate parity or document a concise rationale.
+- Existing REST/OpenAPI routes define programmatic access; keep embedded UIs on those routes and preserve the established bearer-token and mode boundaries.
+
 ## Dev Environment Setup
 
 ### Prerequisites
