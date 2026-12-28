@@ -425,18 +425,24 @@ npm run fallow:audit -- --staged --gate new-only
 ```
 
 
-Before pushing or declaring the PR ready, also audit the full proposed PR delta (including previously committed changes), using the same installed tool and scope. Set `TARGET_BRANCH` to the actual PR target branch before running the commands (for example, `main` or `develop`). Refresh the target branch and obtain its merge base with your branch; from the repository root run:
+Before pushing or declaring the PR ready, also audit the full proposed PR delta (including previously committed changes), using the same installed tool and scope. Use the lockfile-installed Fallow `4.0.1` under Node `26` or newer. Set `TARGET_BRANCH` to the actual PR target branch before running the commands (for example, `main` or `develop`). Refresh the target branch, resolve its exact commit and one unique merge base, and resolve the full checked-out head from the repository root:
 
 ```sh
 : "${TARGET_BRANCH:?Set TARGET_BRANCH to the actual PR target branch}" &&
   git fetch --no-tags origin "refs/heads/$TARGET_BRANCH" &&
-  base=$(git merge-base HEAD FETCH_HEAD) &&
-  npm run fallow:audit -- --base "$base" --gate new-only
+  target_sha=$(git rev-parse --verify 'FETCH_HEAD^{commit}') &&
+  base=$(bash scripts/resolve-fallow-merge-base.sh "$target_sha") &&
+  head=$(git rev-parse --verify 'HEAD^{commit}') &&
+  npm run --silent fallow:audit -- --base "$base" --gate new-only --format json --quiet
 ```
 
 Do not confuse a successful staged audit with a clean full-PR audit. Report the actual verdict (clean, warnings, introduced findings, or execution error), distinguishing new findings from inherited findings. Fix or explain new findings without weakening tests or adding broad suppressions; if the target or audit cannot be resolved, report that limitation instead of claiming a pass. CI reporting is advisory; its green job status alone is not proof of a clean audit.
 
-Both the changed-code audit and existing frontend coverage-aware health reporting use exact lockfile-installed Fallow 3.59.1, with the original reporting flags and thresholds unchanged. Fix or explain new findings, report the exit status and limitations, and keep unrelated historical findings out of the change. Exit 2 means the audit could not complete. The PR audit is advisory and compares against the actual merge base. Python, Docker, existing frontend tests and security gates remain unchanged. Frontend TypeScript roots explicitly match the four Flask template script entry points, while generated static assets retain their existing treatment. Verify new orphan detection without broadening exclusions.
+The PR audit job installs with `npm ci --ignore-scripts` and verifies the declared, locked, installed, and executable Fallow versions are all exactly `4.0.1`. The reporter keeps a real Fallow `3.59.1` schema-15 fixture and validates Fallow `4.0.1` protocol-1/schema-1 output, required analysis sections, attribution, diagnostics, gate outcomes, raw verdict and exit-code agreement. Missing or degraded analysis, an invalid or ambiguous merge base, a mismatched head, or an unretained validated report is an execution error.
+
+The `.fallowrc.json` v4 migration was generated with `fallow migrate v4 --preserve-v3-defaults`. Keep the current entry paths, health thresholds, error/warning severities and the v3 duplication file set. The v3 duplication threshold `0` disabled the percentage gate; the v4 default also leaves that gate disabled. Do not lower the explicit rule severities or broaden ignores to clear findings. The v4 CLI also backs the existing coverage-aware frontend health report; its two measured-coverage runs and flags remain unchanged.
+
+Fix or explain new findings, report the raw verdict and exit status, and keep unrelated historical findings out of the change. Exit 2 means the audit could not complete. The PR audit is advisory and compares against the actual merge base. Python, Docker, existing frontend tests and security gates remain unchanged. Frontend TypeScript roots explicitly match the four Flask template script entry points, while generated static assets retain their existing treatment. Verify new orphan detection without broadening exclusions. CI retains only a bounded, sanitized exact-head report artifact for seven days.
 
 ---
 
