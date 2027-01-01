@@ -73,7 +73,10 @@ steps:
       - --timeout
       - ${_REQUEST_TIMEOUT}
       - --set-env-vars
-      - MIO_APP_MODE=webcam,MIO_MOCK_CAMERA=true,MIO_DEMO_READ_ONLY=true,MIO_BIND_HOST=0.0.0.0,MIO_PORT=8080,MIO_RESOLUTION=640x480,MIO_FPS=10,MIO_TARGET_FPS=10,MIO_JPEG_QUALITY=75,MIO_MAX_STREAM_CONNECTIONS=3,MIO_DISCOVERY_ENABLED=false,MIO_APPLICATION_SETTINGS_PATH=/tmp/application-settings.json,MIO_LOG_FORMAT=json
+      # Set only Cloud Run/demo overrides. The app defaults to webcam mode,
+      # 640x480, discovery disabled, and /data/application-settings.json.
+      # Cloud Run supplies PORT from --port; MIO_PORT is intentionally unset.
+      - MIO_MOCK_CAMERA=true,MIO_DEMO_READ_ONLY=true,MIO_BIND_HOST=0.0.0.0,MIO_FPS=10,MIO_JPEG_QUALITY=75,MIO_MAX_STREAM_CONNECTIONS=3,MIO_LOG_FORMAT=json
     waitFor:
       - build-and-push
 
