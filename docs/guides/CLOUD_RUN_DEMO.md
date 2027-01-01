@@ -54,16 +54,24 @@ after transient failures.
 ## Runtime behavior and limits
 
 - The container listens on `0.0.0.0:8080`; the app uses Cloud Run's injected
-  `PORT` as a fallback when `MIO_PORT` is not set.
+  `PORT`. `cloudbuild.yaml` sets Cloud Run's service port to `8080` and leaves
+  `MIO_PORT` unset, so the platform value is the source of truth. Compose keeps
+  its separate internal listener on `8000` and controls the host-published port
+  with `MIO_PUBLISH_HOST` and `MIO_PUBLISH_PORT`.
 - Gunicorn runs one `gthread` worker with eight threads per instance. Its
   60-second worker timeout monitors the worker heartbeat, not individual request
   duration; Cloud Run's one-hour request timeout governs active MJPEG streams.
-- Runtime settings use `/tmp/application-settings.json`. Cloud Run storage is
-  temporary and per instance; changes do not persist across restarts or scaling.
+- The image's default runtime settings path is `/data/application-settings.json`.
+  The image entrypoint makes `/data` writable; Cloud Run storage is temporary and
+  per instance, so any file changes do not persist across restarts or scaling.
   In this demo, write endpoints are disabled regardless.
 - `MIO_WEBCAM_CONTROL_PLANE_AUTH_TOKEN` is intentionally unset so the browser
   can read stream status and Cloud Run health checks can read health endpoints.
   The read-only demo guard blocks mutations across the whole Flask app.
+- Cloud Build sets only values that differ from app defaults or are specific to
+  this demo: mock camera, read-only mode, network binding, stream limits, and JSON
+  logs. Webcam mode, `640x480`, discovery disabled, and the settings path use the
+  app defaults. `MIO_TARGET_FPS` follows `MIO_FPS`, so only the latter is set.
 - This public service has no user login. Do not use it for real camera feeds,
   private configuration, or production workload data.
 

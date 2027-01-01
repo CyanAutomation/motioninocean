@@ -35,7 +35,17 @@ def test_cloudbuild_deploys_short_sha_tag_in_europe_west1_with_public_demo_limit
     assert "--concurrency" in deploy_args
     assert "--timeout" in deploy_args
     env_vars = deploy_args[deploy_args.index("--set-env-vars") + 1]
-    assert "MIO_MOCK_CAMERA=true" in env_vars
-    assert "MIO_DEMO_READ_ONLY=true" in env_vars
-    assert "MIO_BIND_HOST=0.0.0.0" in env_vars
-    assert "MIO_PORT=8080" in env_vars
+    configured_env = dict(item.split("=", 1) for item in env_vars.split(","))
+    assert configured_env == {
+        "MIO_MOCK_CAMERA": "true",
+        "MIO_DEMO_READ_ONLY": "true",
+        "MIO_BIND_HOST": "0.0.0.0",
+        "MIO_FPS": "10",
+        "MIO_JPEG_QUALITY": "75",
+        "MIO_MAX_STREAM_CONNECTIONS": "3",
+        "MIO_LOG_FORMAT": "json",
+    }
+    assert "MIO_PORT" not in configured_env  # Cloud Run supplies PORT from --port.
+
+    dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text()
+    assert "MIO_PORT:-${PORT:-8000}" in dockerfile
