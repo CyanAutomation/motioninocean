@@ -26,6 +26,7 @@ files without contacting the application.
 ## Canonical Variables and Migration
 
 - **Canonical app variables:** use `MIO_*` names (for example `MIO_APP_MODE`, `MIO_PORT`, `MIO_BIND_HOST`, `MIO_PERFORMANCE_PROFILE`).
+- **Directory Compose publishing:** `MIO_PUBLISH_HOST` and `MIO_PUBLISH_PORT` control the host-side mapping. The app listener stays at `0.0.0.0:8000` inside the container; management publishes host port `8001` by default.
 - **Docker/Compose keys:** `image`, `ports`, `environment`, `volumes`, `networks`, `depends_on` remain standard compose keys and are not app env vars.
 
 ### Deprecated compatibility variables still accepted
@@ -90,8 +91,8 @@ docker compose up -d
 
 **Ports:**
 
-- Webcam: Port 8000 (configurable via `.env`)
-- Management: Port 8001 (configurable via `.env`)
+- Webcam: Host port 8000 (override with `MIO_PUBLISH_PORT`)
+- Management: Host port 8001 (override with `MIO_PUBLISH_PORT`)
 
 **Advanced - Hardened Security:**
 
@@ -123,8 +124,7 @@ For a distributed setup with management hub + remote webcams:
    ```bash
    cd ~/containers/motion-in-ocean-management
    cat > .env << EOF
-   MIO_PORT=8001
-   MIO_BIND_HOST=0.0.0.0  # Listen on all interfaces
+   MIO_PUBLISH_HOST=0.0.0.0  # Publish the management port on all host interfaces
    MIO_MANAGEMENT_AUTH_TOKEN=secure_token
    EOF
    docker compose up -d
@@ -135,8 +135,7 @@ For a distributed setup with management hub + remote webcams:
    ```bash
    cd ~/containers/motion-in-ocean-webcam
    cat > .env << EOF
-   MIO_PORT=8000
-   MIO_BIND_HOST=0.0.0.0  # Listen on all interfaces
+   MIO_PUBLISH_HOST=0.0.0.0  # Publish the webcam port on all host interfaces
    MIO_WEBCAM_CONTROL_PLANE_AUTH_TOKEN=secure_token
    EOF
    docker compose up -d
@@ -154,7 +153,7 @@ Use discovery when webcam nodes should automatically register themselves with th
 **Management host `.env` (required settings):**
 
 ```bash
-MIO_BIND_HOST=0.0.0.0
+MIO_PUBLISH_HOST=0.0.0.0
 MIO_NODE_DISCOVERY_SHARED_SECRET=<strong-random-token>
 # Required only when webcam nodes announce private/LAN IPs (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
 MIO_ALLOW_PRIVATE_IPS=true
@@ -163,7 +162,7 @@ MIO_ALLOW_PRIVATE_IPS=true
 **Webcam host `.env` (required settings):**
 
 ```bash
-MIO_BIND_HOST=0.0.0.0
+MIO_PUBLISH_HOST=0.0.0.0
 MIO_DISCOVERY_ENABLED=true
 MIO_DISCOVERY_MANAGEMENT_URL=http://<management-host>:8001
 MIO_DISCOVERY_TOKEN=<same-token-as-MIO_NODE_DISCOVERY_SHARED_SECRET>
@@ -922,9 +921,9 @@ docker-compose restart motion-in-ocean
 
 Motion in Ocean uses **security-first defaults**:
 
-1. **Localhost Binding**: Services bind to `127.0.0.1` by default
+1. **Localhost Publishing**: Directory Compose deployments publish on `127.0.0.1` by default
    - Prevents accidental exposure to network
-   - Explicit opt-in required via `MIO_BIND_HOST=0.0.0.0`
+   - Set `MIO_PUBLISH_HOST=0.0.0.0` to publish to the LAN; legacy root-level Compose files use `MIO_BIND_HOST` for their host mapping
 
 2. **SSRF Protection**: Management mode blocks requests to:
    - Localhost and loopback addresses

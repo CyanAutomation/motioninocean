@@ -36,9 +36,9 @@ Common integrations: [Home Assistant](https://www.home-assistant.io/), [OctoPrin
 
 ### Before exposing the service to your network
 
-The example `.env` files bind to `0.0.0.0` (all host interfaces). They leave authentication tokens empty, which disables token protection on the routes that support it; webcam Compose also defaults CORS to `*`. Anyone who can reach the published port may be able to use the web UI and unprotected endpoints.
+By default, the Compose files publish their ports on localhost only, and CORS is disabled. Authentication tokens are unset, so routes that support token protection remain unprotected on the local host.
 
-For a local-only trial, edit `.env` and set `MIO_BIND_HOST=127.0.0.1` before starting Compose. For network access, configure a strong `MIO_WEBCAM_CONTROL_PLANE_AUTH_TOKEN` for webcam control-plane routes and/or `MIO_MANAGEMENT_AUTH_TOKEN` for protected management routes, and set `MIO_CORS_ORIGINS` to the origins you need. Discovery uses a separate shared secret. See [Authentication Boundaries and Headers](docs/guides/DEPLOYMENT.md#authentication-boundaries-and-headers) for route coverage and token flows. Authentication is optional, so configuring a token does not make every endpoint private.
+To make a service reachable from the LAN, set `MIO_PUBLISH_HOST=0.0.0.0` in its `.env` file. Before doing so, configure a strong `MIO_WEBCAM_CONTROL_PLANE_AUTH_TOKEN` for webcam control-plane routes or `MIO_MANAGEMENT_AUTH_TOKEN` for protected management routes. Set `MIO_CORS_ORIGINS` only when a browser UI on another origin needs access. Discovery uses a separate shared secret. See [Authentication Boundaries and Headers](docs/guides/DEPLOYMENT.md#authentication-boundaries-and-headers) for route coverage and token flows. Authentication is optional, so configuring a token does not make every endpoint private.
 
 **Webcam mode (single camera):**
 
@@ -184,7 +184,7 @@ The spec lives at [docs/openapi.json](docs/openapi.json) and is served directly 
 
 ## Environment Variables
 
-Use canonical `MIO_*` application variables such as `MIO_APP_MODE`, `MIO_PORT`, and `MIO_BIND_HOST`. Older names such as `APP_MODE`, `RESOLUTION`, `MANAGEMENT_AUTH_TOKEN`, and `DISCOVERY_TOKEN` are not read by the current runtime. The deprecated compatibility settings `MIO_PI3_PROFILE` and `MOTION_IN_OCEAN_ALLOW_PRIVATE_IPS` are still supported; prefer `MIO_PERFORMANCE_PROFILE` and `MIO_ALLOW_PRIVATE_IPS` respectively.
+Use canonical `MIO_*` application variables such as `MIO_APP_MODE`, `MIO_PORT`, and `MIO_BIND_HOST`. In Compose deployments, `MIO_PORT` and `MIO_BIND_HOST` describe the container listener; `MIO_PUBLISH_PORT` and `MIO_PUBLISH_HOST` describe the host-side published port. Older names such as `APP_MODE`, `RESOLUTION`, `MANAGEMENT_AUTH_TOKEN`, and `DISCOVERY_TOKEN` are not read by the current runtime. The deprecated compatibility settings `MIO_PI3_PROFILE` and `MOTION_IN_OCEAN_ALLOW_PRIVATE_IPS` are still supported; prefer `MIO_PERFORMANCE_PROFILE` and `MIO_ALLOW_PRIVATE_IPS` respectively.
 
 See the [runtime environment variable reference](docs/ENVIRONMENT_VARIABLES_DOCUMENTATION_COMPLETE.md) for supported variables and the [deployment guide](docs/guides/DEPLOYMENT.md) for migration details.
 

@@ -83,6 +83,7 @@ The Compose files default to `linux/arm64` for Raspberry Pi. Set `MIO_COMPOSE_PL
 ## Canonical App Vars vs Docker/Compose Keys
 
 - **Canonical app env vars:** `MIO_*` (for example: `MIO_APP_MODE`, `MIO_PORT`, `MIO_BIND_HOST`).
+- **Directory Compose publish overrides:** `MIO_PUBLISH_HOST` and `MIO_PUBLISH_PORT` control the host-side port mapping. The app listens on `0.0.0.0:8000` inside each container; management publishes host port `8001` by default.
 - **Standard Docker/Compose keys (not app env vars):** `image`, `ports`, `environment`, `volumes`, `networks`, `depends_on`, `restart`.
 
 ### Deprecated compatibility variables still accepted
@@ -98,13 +99,19 @@ Other historical names such as `APP_MODE` and `RESOLUTION` are not read by the c
 
 **Motion In Ocean separates configuration into two distinct categories:**
 
+### Updating Existing Directory Deployments
+
+The directory Compose files now use `MIO_PUBLISH_HOST` and `MIO_PUBLISH_PORT` for the host-side mapping. Remove old `MIO_BIND_HOST` and `MIO_PORT` entries from the copied `.env` when you want the Compose defaults, or replace them with the `MIO_PUBLISH_*` values when you need a custom host mapping. The container listener is fixed at `0.0.0.0:8000` in these Compose files.
+
+If an existing webcam `.env` contains `MIO_DISCOVERY_TOKEN=`, remove that empty entry when the settings UI should control the token. Explicit environment values, including empty strings, override the persisted UI value.
+
 ### Infrastructure Configuration (Environment Variables in docker-compose/.env)
 
 These settings control deployment and system behavior, and are set at container startup. They **cannot** be modified via the web UI.
 
 **Webcam mode:**
 
-- `MIO_PORT`, `MIO_BIND_HOST` — Network binding
+- `MIO_PORT`, `MIO_BIND_HOST` — App listener settings. Directory Compose files pin the container listener to `0.0.0.0:8000`; use `MIO_PUBLISH_HOST` and `MIO_PUBLISH_PORT` for host-side publishing.
 - `MIO_MOCK_CAMERA` — Mock camera for testing
 - `MIO_PERFORMANCE_PROFILE` — hardware performance profile (`MIO_PI3_PROFILE` is deprecated)
 - OctoPrint compatibility is always enabled in webcam mode; `MIO_OCTOPRINT_COMPATIBILITY` and `OCTOPRINT_COMPATIBILITY` are deprecated/ignored.
@@ -127,32 +134,33 @@ See the webcam and management `.env.example` files for deployment defaults, and 
 
 ### Runtime Settings (Web UI, persisted to /data/application-settings.json)
 
-These settings control camera behavior, logging, discovery, and feature flags. They can be managed through the web UI at runtime and changes **do not require a container restart**. Supported environment variables supply defaults when a persisted value is not set.
+These settings control camera behavior, logging, and discovery. They can be managed through the web UI and are persisted to `/data/application-settings.json`. Resolution, FPS, and log format changes are saved but require an app restart. Explicit environment variables take precedence over persisted settings, so omit UI-managed variables from `.env` unless the environment should own their values. Empty environment values still count as explicit overrides.
 
 **Available categories:**
 
 1. **Camera Settings** — Resolution, FPS, JPEG quality, stream connections, frame age
 2. **Logging Settings** — Log level, format, identifier inclusion
 3. **Discovery Settings** — Enable/disable, management URL, token, interval (`MIO_DISCOVERY_ENABLED`, `MIO_DISCOVERY_MANAGEMENT_URL`, `MIO_DISCOVERY_TOKEN`, `MIO_DISCOVERY_INTERVAL_SECONDS`)
-4. **Feature Flags** — Performance optimization, debugging, observability, integrations
+
+The active `MIO_MOCK_CAMERA` feature flag is set at startup; the mock overlay enables it for hardware-free runs. It is not editable in the settings panel.
 
 **Access and manage settings:**
 
-- Webcam UI: `http://localhost:8000/api/settings/schema`
-- Management UI: `http://localhost:8001/api/settings/schema`
+- Webcam UI: `http://localhost:8000/api/v1/settings/schema`
+- Management UI: `http://localhost:8001/api/v1/settings/schema`
 - Persistent storage: `/data/application-settings.json` (JSON file, readable/editable)
 
 **Precedence order:**
 
-1. **Highest:** Persisted settings in `/data/application-settings.json` (set via UI)
-2. **Middle:** Environment variables (`.env` or docker-compose)
+1. **Highest:** Explicit environment variables (`.env` or Compose)
+2. **Middle:** Persisted settings in `/data/application-settings.json` (set via UI)
 3. **Lowest:** Hardcoded application defaults (in source code)
 
 ### Example: Starting a New Deployment
 
 ```bash
 # 1. Start docker-compose with infrastructure variables
-# (Only deployment-level configuration; set MIO_BIND_HOST, MIO_PORT, etc.)
+# (Optional host-side settings: MIO_PUBLISH_HOST and MIO_PUBLISH_PORT.)
 docker compose up -d
 
 # 2. Open web UI

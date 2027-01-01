@@ -71,6 +71,45 @@ def test_compose_platform_can_be_overridden_for_native_architecture(workspace_ro
         assert service.get("platform") == "${MIO_COMPOSE_PLATFORM:-linux/arm64}"
 
 
+def test_webcam_compose_separates_container_listener_from_published_port(workspace_root):
+    """Host-side port changes must not move the app away from its container port."""
+    compose_file = workspace_root / "containers" / "motion-in-ocean-webcam" / "docker-compose.yaml"
+    service = yaml.safe_load(compose_file.read_text())["services"]["motion-in-ocean"]
+
+    assert service["environment"]["MIO_BIND_HOST"] == "0.0.0.0"
+    assert service["environment"]["MIO_PORT"] == "8000"
+    assert service["ports"] == ["${MIO_PUBLISH_HOST:-127.0.0.1}:${MIO_PUBLISH_PORT:-8000}:8000"]
+
+
+def test_management_compose_separates_container_listener_from_published_port(workspace_root):
+    """Management uses container port 8000 and publishes host port 8001 by default."""
+    compose_file = (
+        workspace_root / "containers" / "motion-in-ocean-management" / "docker-compose.yaml"
+    )
+    service = yaml.safe_load(compose_file.read_text())["services"]["motion-in-ocean"]
+
+    assert service["environment"]["MIO_BIND_HOST"] == "0.0.0.0"
+    assert service["environment"]["MIO_PORT"] == "8000"
+    assert service["ports"] == ["${MIO_PUBLISH_HOST:-127.0.0.1}:${MIO_PUBLISH_PORT:-8001}:8000"]
+
+
+def test_webcam_compose_uses_restrictive_cors_default(workspace_root):
+    """The deployment should leave CORS disabled unless an origin is configured."""
+    compose_file = workspace_root / "containers" / "motion-in-ocean-webcam" / "docker-compose.yaml"
+    service = yaml.safe_load(compose_file.read_text())["services"]["motion-in-ocean"]
+
+    assert service["environment"]["MIO_CORS_ORIGINS"] == "${MIO_CORS_ORIGINS:-}"
+    assert "MIO_MANAGEMENT_AUTH_TOKEN" not in service["environment"]
+
+
+def test_readme_uses_host_publish_variable_for_lan_access(workspace_root):
+    """Compose guidance must not tell users to bind the container listener to host loopback."""
+    readme = (workspace_root / "README.md").read_text()
+
+    assert "set `MIO_PUBLISH_HOST=0.0.0.0`" in readme
+    assert "set `MIO_BIND_HOST=127.0.0.1`" not in readme
+
+
 def test_mock_overlay_enables_runtime_flag(workspace_root):
     """The hardware-free overlay should enable mock frames and remove device access."""
     overlay_file = (
@@ -354,8 +393,8 @@ def test_real_camera_startup_failure_records_degraded_state_and_boots(monkeypatc
     assert startup_error["context"]["detection_path"] == "test.path"
 
 
-def test_env_example_contains_required_runtime_variables_with_nonempty_defaults(workspace_root):
-    """Example env should define required runtime variables with parseable defaults."""
+def test_webcam_env_example_omits_empty_ui_settings_and_app_network_defaults(workspace_root):
+    """The example env should not shadow persisted settings or duplicate Compose defaults."""
     env_file = workspace_root / "containers" / "motion-in-ocean-webcam" / ".env.example"
     env_vars = {}
     for line in env_file.read_text().splitlines():
@@ -365,20 +404,25 @@ def test_env_example_contains_required_runtime_variables_with_nonempty_defaults(
         key, value = stripped.split("=", 1)
         env_vars[key] = value
 
-    required_vars = {
-        "MIO_PORT",
-        "MIO_BIND_HOST",
-        "TZ",
-    }
-    assert required_vars.issubset(env_vars), f"Missing vars: {required_vars - set(env_vars)}"
+    assert env_vars == {}
+    assert "MIO_DISCOVERY_TOKEN" not in env_vars
+    assert "MIO_BIND_HOST" not in env_vars
+    assert "MIO_PORT" not in env_vars
+    assert "TZ" not in env_vars
 
-    nonempty_defaults = {
-        "MIO_PORT",
-        "MIO_BIND_HOST",
-        "TZ",
-    }
-    assert all(env_vars[key].strip() for key in nonempty_defaults)
-    assert 1 <= int(env_vars["MIO_PORT"]) <= 65535
+
+def test_management_env_example_omits_compose_listener_defaults(workspace_root):
+    """Management's .env should not override the fixed container listener values."""
+    env_file = workspace_root / "containers" / "motion-in-ocean-management" / ".env.example"
+    env_vars = {}
+    for line in env_file.read_text().splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        env_vars[key] = value
+
+    assert env_vars == {}
 
 
 def test_dockerfile_runtime_contract_instructions(workspace_root):

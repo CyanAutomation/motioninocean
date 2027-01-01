@@ -40,7 +40,9 @@ services:
     # Management mode configuration
     environment:
       TZ: ${TZ:-Europe/London}
-      MIO_APP_MODE: ${MIO_APP_MODE:-management}
+      MIO_APP_MODE: management
+      MIO_BIND_HOST: "0.0.0.0"
+      MIO_PORT: "8000"
 
       # Infrastructure / Deployment Configuration (NOT UI-configurable)
       MIO_MOCK_CAMERA: ${MIO_MOCK_CAMERA:-false}
@@ -57,7 +59,7 @@ services:
       MIO_SENTRY_DSN: ${MIO_SENTRY_DSN:-}
 
     ports:
-      - "${MIO_BIND_HOST:-127.0.0.1}:${MIO_PORT:-8001}:8000"
+      - "${MIO_PUBLISH_HOST:-127.0.0.1}:${MIO_PUBLISH_PORT:-8001}:8000"
 
     volumes:
       # Persistent storage for node registry
@@ -94,7 +96,7 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - "${MIO_BIND_HOST:-127.0.0.1}:${MIO_DOCKER_PROXY_PORT:-2375}:2375"
+      - "${MIO_PUBLISH_HOST:-127.0.0.1}:${MIO_DOCKER_PROXY_PORT:-2375}:2375"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     environment:
