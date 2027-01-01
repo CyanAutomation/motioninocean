@@ -2,7 +2,7 @@
 
 ## Overview
 
-Motion In Ocean supports **runtime configuration management** through the web UI 🎛️, allowing you to modify many settings without restarting containers or editing environment files. See the [runtime environment variable reference](../docs/ENVIRONMENT_VARIABLES_DOCUMENTATION_COMPLETE.md) for the exact environment names the application supports.
+Motion In Ocean supports **runtime configuration management** through the web UI 🎛️. Most editable settings apply without restarting the container; resolution, FPS, and log format changes are saved and require an app restart. See the [runtime environment variable reference](../docs/ENVIRONMENT_VARIABLES_DOCUMENTATION_COMPLETE.md) for the exact environment names the application supports.
 
 ## Canonical App Vars vs Docker/Compose Keys
 
@@ -20,29 +20,29 @@ Other historical names such as `APP_MODE` and `RESOLUTION` are not read by the c
 
 ## How It Works
 
-1. **Environment Variables as System Defaults**
-   - Values in `.env` files serve as system defaults
+1. **Environment Variables as Explicit Overrides**
    - Environment variables are read at container startup
-   - These defaults persist if no UI changes are made
+   - Explicit environment values take precedence over persisted settings
 
-2. **UI Settings Override Environment Variables**
-   - Changes made via the web UI Settings panel override environment defaults
-   - Settings are persisted to `APPLICATION_SETTINGS_PATH` (default: `/data/application-settings.json`)
+2. **Persisted UI Settings**
+   - Changes made via the web UI Settings panel are persisted to `MIO_APPLICATION_SETTINGS_PATH`
+     (default: `/data/application-settings.json`)
+   - Persisted values apply when their environment variables are not explicitly set
    - Persisted settings survive container restarts
-   - Environment variables always act as fallback when no persisted value exists
+   - Schema defaults apply when neither an environment value nor a persisted value is set
 
 3. **Change Propagation**
-   - **Immediate**: Most settings (logging, discovery, camera) take effect immediately
-   - **Restart Required**: Some settings (marked in UI) require container restart to apply
+   - **Immediate**: JPEG quality, stream limits, log level, log identifiers, and discovery settings
+   - **Restart Required**: Resolution, FPS, and log format
 
 ## Settings Categories
 
-### Camera Configuration (Immediate)
+### Camera Configuration
 
 Settings that affect video capture and streaming:
 
-- `MIO_RESOLUTION` - Video resolution
-- `MIO_FPS` - Frames per second
+- `MIO_RESOLUTION` - Video resolution (restart required)
+- `MIO_FPS` - Frames per second (restart required)
 - `MIO_JPEG_QUALITY` - Compression quality (1-100)
 - `MIO_MAX_STREAM_CONNECTIONS` - Concurrent connections limit
 - `MIO_MAX_FRAME_AGE_SECONDS` - Maximum acceptable age of the latest captured frame for
@@ -50,39 +50,30 @@ Settings that affect video capture and streaming:
 
 **UI Location**: Settings tab → Camera Configuration
 
-### Logging Configuration (Immediate)
+### Logging Configuration
 
 Settings that control logging behavior:
 
-- `LOG_LEVEL` - Verbosity (DEBUG, INFO, WARNING, ERROR, CRITICAL)
-- `LOG_FORMAT` - Output format (text or json)
-- `LOG_INCLUDE_IDENTIFIERS` - Include process/thread IDs
+- `MIO_LOG_LEVEL` - Verbosity (DEBUG, INFO, WARNING, ERROR, CRITICAL)
+- `MIO_LOG_FORMAT` - Output format (text or json; restart required)
+- `MIO_LOG_INCLUDE_IDENTIFIERS` - Include process/thread IDs
 
 **UI Location**: Settings tab → Logging Configuration
 
-### Node Discovery (Immediate)
+### Node Discovery
 
 Settings for registering with a management node:
 
-- `DISCOVERY_ENABLED` - Enable/disable discovery
-- `DISCOVERY_MANAGEMENT_URL` - Management node URL
+- `MIO_DISCOVERY_ENABLED` - Enable/disable discovery
+- `MIO_DISCOVERY_MANAGEMENT_URL` - Management node URL
 - `MIO_DISCOVERY_TOKEN` - Authentication token
-- `DISCOVERY_INTERVAL_SECONDS` - Announcement frequency
+- `MIO_DISCOVERY_INTERVAL_SECONDS` - Announcement frequency
 
 **UI Location**: Settings tab → Node Discovery
 
-### Feature Flags (Varies)
+### Feature Flags
 
-Experimental features that can be toggled:
-
-- `MIO_QUALITY_ADAPTATION` - Auto JPEG quality adjustment
-- `MIO_FPS_THROTTLE_ADAPTIVE` - Adaptive frame rate
-- `MIO_FRAME_SIZE_OPTIMIZATION` - Client-aware resolution
-- `MIO_PI3_OPTIMIZATION` - Raspberry Pi 3 optimizations
-- `MIO_PI5_OPTIMIZATION` - Raspberry Pi 5 optimizations
-- And more...
-
-**UI Location**: Settings tab → Feature Flags
+`MIO_MOCK_CAMERA` is the active runtime feature flag. It is read at startup and is not editable in the settings panel. For hardware-free testing, use the webcam Compose mock overlay.
 
 ## Which Settings are NOT Runtime-Editable?
 
@@ -90,31 +81,32 @@ These environment variables are **system configuration** and require container r
 
 ### Deployment & Infrastructure
 
-- `MIO_IMAGE_TAG` - Docker image version
-- `MIO_PORT` - Web server port
-- `MIO_BIND_HOST` - Network bind address
+- `MIO_IMAGE_TAG` - Docker image version (Compose interpolation variable)
+- `MIO_PORT` - App listener port; directory Compose deployments pin it to `8000`
+- `MIO_BIND_HOST` - App listener address; directory Compose deployments pin it to `0.0.0.0`
+- `MIO_PUBLISH_HOST`, `MIO_PUBLISH_PORT` - Host-side published address and port in directory Compose deployments
 - `TZ` - Timezone
-- `BASE_URL` - Public URL (if using discovery with remote management)
+- `MIO_BASE_URL` - Public URL (if using discovery with remote management)
 
 ### Security & Authentication
 
 - `MIO_MANAGEMENT_AUTH_TOKEN` - API authentication token (management mode)
-- `NODE_DISCOVERY_SHARED_SECRET` - Discovery authentication (management mode)
+- `MIO_NODE_DISCOVERY_SHARED_SECRET` - Discovery authentication (management mode)
 
 ### Hardware & Mode Configuration
 
 - `MIO_APP_MODE` - Application mode (webcam or management)
-- `MOCK_CAMERA` - Enable synthetic camera
+- `MIO_MOCK_CAMERA` - Enable synthetic camera at startup
 - `MIO_OCTOPRINT_COMPATIBILITY` - **Deprecated/ignored** (OctoPrint compatibility is built in; remove this variable)
-- `MIO_PI3_PROFILE` - Raspberry Pi 3 mode
+- `MIO_PERFORMANCE_PROFILE` - Performance profile (`default` or `pi3`)
 
 ### Advanced Configuration
 
-- `NODE_REGISTRY_PATH` - Store path for node registry
-- `APPLICATION_SETTINGS_PATH` - Store path for runtime settings JSON/lock files
+- `MIO_NODE_REGISTRY_PATH` - Store path for node registry
+- `MIO_APPLICATION_SETTINGS_PATH` - Store path for runtime settings JSON/lock files
 - `MIO_LIMITER_STORAGE_URI` - Rate limiter backend. `memory://` is built in;
   external storage requires `INSTALL_EXTERNAL_LIMITER=true` at image build time.
-- `DOCKER_PROXY_PORT` - Docker connectivity settings
+- `MIO_DOCKER_PROXY_PORT` - Docker connectivity settings
 
 ## Accessing Runtime Settings
 
@@ -130,13 +122,13 @@ These environment variables are **system configuration** and require container r
 **Get all settings:**
 
 ```bash
-curl http://localhost:8000/api/settings
+curl http://localhost:8000/api/v1/settings
 ```
 
 **Update settings:**
 
 ```bash
-curl -X PATCH http://localhost:8000/api/settings \
+curl -X PATCH http://localhost:8000/api/v1/settings \
   -H "Content-Type: application/json" \
   -d '{
     "camera": {
@@ -152,26 +144,26 @@ curl -X PATCH http://localhost:8000/api/settings \
 **Get schema:**
 
 ```bash
-curl http://localhost:8000/api/settings/schema
+curl http://localhost:8000/api/v1/settings/schema
 ```
 
 **Reset to defaults:**
 
 ```bash
-curl -X POST http://localhost:8000/api/settings/reset
+curl -X POST http://localhost:8000/api/v1/settings/reset
 ```
 
 **View what's been overridden:**
 
 ```bash
-curl http://localhost:8000/api/settings/changes
+curl http://localhost:8000/api/v1/settings/changes
 ```
 
 ## Persistence & Recovery
 
 ### Settings Storage
 
-- Runtime settings are stored in `APPLICATION_SETTINGS_PATH` (default: `/data/application-settings.json`)
+- Runtime settings are stored in `MIO_APPLICATION_SETTINGS_PATH` (default: `/data/application-settings.json`)
 - This file must be mounted as a volume for persistence across restarts
 - File has atomic writes and file locking for safe concurrent access
 
@@ -180,8 +172,8 @@ curl http://localhost:8000/api/settings/changes
 To restore all settings to environment-variable defaults:
 
 1. Via UI: Settings tab → **Reset to Defaults** button
-2. Via API: `POST /api/settings/reset`
-3. Via filesystem: Delete the file pointed to by `APPLICATION_SETTINGS_PATH` and restart the container
+2. Via API: `POST /api/v1/settings/reset`
+3. Via filesystem: Delete the file pointed to by `MIO_APPLICATION_SETTINGS_PATH` and restart the container
 
 ### Volume Configuration
 
@@ -200,7 +192,7 @@ If `/data` is read-only in your environment, set a writable alternate path:
 services:
   motion-in-ocean:
     environment:
-      APPLICATION_SETTINGS_PATH: /tmp/motion-in-ocean/application-settings.json
+      MIO_APPLICATION_SETTINGS_PATH: /tmp/motion-in-ocean/application-settings.json
     tmpfs:
       - /tmp
 ```
@@ -220,7 +212,7 @@ sudo chown -R 10001:10001 ./motion-in-ocean-data
 
 ## Reference: .env Annotations
 
-Look for `[UI MANAGEABLE]` comments in `.env.example` files to identify which settings can be changed via the UI without restarting.
+The `.env.example` files call out settings that can be managed in the UI. Changes to resolution, FPS, and log format require an app restart; the other schema settings apply while running.
 
 Example:
 
@@ -233,17 +225,17 @@ MIO_FPS=30
 
 ## Best Practices
 
-1. **Use Environment Variables for Infrastructure**
-   - Set `MIO_PORT`, `MIO_BIND_HOST` in `.env`
-   - These rarely need to change
+1. **Use Compose Defaults for Infrastructure**
+   - Directory Compose fixes the container listener at `0.0.0.0:8000`
+   - Use `MIO_PUBLISH_HOST` and `MIO_PUBLISH_PORT` only to change host-side publishing
 
 2. **Use UI Settings for Tuning**
    - Adjust `FPS`, `JPEG_QUALITY`, `LOG_LEVEL` via UI
-   - No restart needed; changes take effect immediately
+   - Most changes apply immediately; resolution, FPS, and log format require an app restart
 
 3. **Document Your Overrides**
    - Note important settings overrides on a wiki or deployment doc
-   - Check `/api/settings/changes` to see current overrides
+   - Check `/api/v1/settings/changes` to see current overrides
 
 4. **Monitor During Tuning**
    - After changing performance settings (`FPS`, quality, connections)
@@ -255,7 +247,7 @@ MIO_FPS=30
 ### Settings don't persist
 
 - Check that `/data/` volume is writable
-- Check file permissions on the path configured by `APPLICATION_SETTINGS_PATH`
+- Check file permissions on the path configured by `MIO_APPLICATION_SETTINGS_PATH`
 - View logs for validation errors
 
 ### Settings revert after restart
@@ -264,11 +256,12 @@ MIO_FPS=30
 - Verify volume configuration in docker-compose
 - Check that volume path exists on host
 
-### UI shows different values than environment
+### Environment values override persisted UI settings
 
-- This is expected! UI overrides take precedence
-- Use `/api/settings/changes` to see what's been overridden
-- Use `/api/settings/reset` to return to environment defaults
+- This is expected: explicit environment values have the highest precedence
+- Remove the environment variable if the persisted UI value should take effect
+- Use `/api/v1/settings/changes` to see what's been overridden
+- Use `/api/v1/settings/reset` to return to environment defaults
 
 ---
 

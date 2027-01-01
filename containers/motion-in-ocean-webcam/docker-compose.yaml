@@ -33,13 +33,15 @@ services:
         max-size: "10m"
         max-file: "3"
 
-    # Webcam mode configuration
+    # The app listens inside the container; host publishing is configured separately below.
     environment:
       TZ: ${TZ:-Europe/London}
-      MIO_APP_MODE: ${MIO_APP_MODE:-webcam}
+      MIO_APP_MODE: webcam
+      MIO_BIND_HOST: "0.0.0.0"
+      MIO_PORT: "8000"
 
       # Infrastructure / Deployment (NOT UI-configurable)
-      MIO_CORS_ORIGINS: ${MIO_CORS_ORIGINS:-*}
+      MIO_CORS_ORIGINS: ${MIO_CORS_ORIGINS:-}
       MIO_MOCK_CAMERA: ${MIO_MOCK_CAMERA:-false}
       MIO_APPLICATION_SETTINGS_PATH: ${MIO_APPLICATION_SETTINGS_PATH:-/data/application-settings.json}
       MIO_LIMITER_STORAGE_URI: ${MIO_LIMITER_STORAGE_URI:-memory://}
@@ -48,10 +50,9 @@ services:
 
       # Authentication
       MIO_WEBCAM_CONTROL_PLANE_AUTH_TOKEN: ${MIO_WEBCAM_CONTROL_PLANE_AUTH_TOKEN:-}
-      MIO_MANAGEMENT_AUTH_TOKEN: ${MIO_MANAGEMENT_AUTH_TOKEN:-}
 
     ports:
-      - "${MIO_BIND_HOST:-127.0.0.1}:${MIO_PORT:-8000}:8000"
+      - "${MIO_PUBLISH_HOST:-127.0.0.1}:${MIO_PUBLISH_PORT:-8000}:8000"
 
     volumes:
       - /run/udev:/run/udev:ro
